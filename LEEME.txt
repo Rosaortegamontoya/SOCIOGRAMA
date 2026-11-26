@@ -1,0 +1,24 @@
+﻿SOCIOGRAMA · CEIP ALCÁZAR Y SERRANO (Caudete)
+=============================================
+
+INSTALAR EN EL ORDENADOR (Windows)
+1. Descomprime este ZIP (botón derecho > Extraer todo).
+2. Haz doble clic en "Instalar.bat".
+   Si Windows avisa ("Windows protegió su PC"): pulsa "Más información" > "Ejecutar de todas formas".
+3. Aparecerá el icono "Sociograma CEIP Alcázar y Serrano" en el Escritorio y en el menú Inicio.
+   Se abre en su propia ventana (como una aplicación), con Chrome o Edge, y funciona sin internet.
+   Para fijarlo en la barra de tareas: ábrelo, botón derecho sobre su icono en la barra > "Anclar a la barra de tareas".
+
+ACTUALIZAR A UNA VERSIÓN NUEVA
+- Sustituye Sociograma_CEIP_v2.html por la nueva versión y vuelve a ejecutar "Instalar.bat".
+  Tus datos no se borran: están guardados en el navegador, no en el archivo.
+
+ANTES DE INSTALAR O ACTUALIZAR
+- Si ya usabas la app, haz antes una copia: Copias y ajustes > Exportar copia cifrada.
+  Si después de instalar no ves tus datos, impórtala en Copias y ajustes > Importar y FUSIONAR.
+
+CONTENIDO
+- Sociograma_CEIP_v2.html ... la aplicación
+- sociograma.ico ............ icono para el escritorio
+- Abrir_Sociograma.vbs ...... lanzador (abre la app en su propia ventana)
+- Logotipo_Sociograma_CEIP.png e Icono_Sociograma.png ... logotipo para documentos, Teams, Padlet...
