@@ -13,3 +13,8 @@ Aplicación de orientación educativa: clima socioemocional de las aulas, agrupa
 Los datos **no se guardan en GitHub**: se guardan cifrados (AES-256) en el navegador de cada ordenador, con la contraseña de orientación. Para pasarlos a otro ordenador: *Copias y ajustes → Exportar copia cifrada* e importarla en el otro.
 
 La carpeta `instalador-windows` contiene una alternativa sin internet (descargar ZIP → `Instalar.bat`).
+
+## Actualizaciones
+La app comprueba sola si hay una versión nueva (al abrirla, al volver a ella y cada hora) y muestra el aviso **«Hay una versión nueva · Actualizar ahora»**. Los datos no se pierden al actualizar. También se puede comprobar en *Copias y ajustes → Buscar actualizaciones*.
+
+Para publicar una versión nueva hay que cambiar el número de versión en tres sitios a la vez: `APP_VERSION` en `index.html`, `VERSION` en `sw.js` y `version.json` (con la lista de novedades).
