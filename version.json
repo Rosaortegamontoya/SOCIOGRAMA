@@ -1,8 +1,11 @@
 {
-  "version": "2026.11.30",
-  "fecha": "2026-11-30",
+  "version": "2026.12.07",
+  "fecha": "2026-12-07",
   "novedades": [
-    "La app avisa cuando hay una versión nueva y se actualiza con un clic",
-    "App instalable desde Chrome con su icono"
+    "Nuevo: emociómetro diario del aula para tutoría (tablet con su propia contraseña)",
+    "Cartel grande con el nivel y el aula en la pantalla del alumnado",
+    "Fotos del alumnado opcionales",
+    "Avisos por emociones negativas varios días seguidos o muy frecuentes, y si piden hablar",
+    "Envío cifrado de los registros a orientación y panel por aulas"
   ]
 }

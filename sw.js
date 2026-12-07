@@ -1,6 +1,6 @@
 // Sociograma · CEIP Alcázar y Serrano · service worker
 // Al publicar una versión nueva, cambia VERSION (y version.json): la app avisará y se actualizará.
-const VERSION='2026.11.30';
+const VERSION='2026.12.07';
 const CACHE='sociograma-'+VERSION;
 const FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))))});

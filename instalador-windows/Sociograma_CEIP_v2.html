@@ -54,6 +54,7 @@ th{background:#faf9f6;font-weight:600;position:sticky;top:0}
 .stu{padding:4px 6px;border-radius:6px;margin:2px 0;background:#fff;border:1px solid #eee;font-size:13px;display:flex;justify-content:space-between;gap:6px;align-items:center}
 .stu.w{border-color:var(--warn);background:#fff8ec}
 .legend span{margin-right:12px;font-size:12.5px}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;color:#fff;font-weight:700;vertical-align:middle}
 svg text{font-family:system-ui,sans-serif}
 /* Kiosco */
 #kiosk{position:fixed;inset:0;background:#fdfcf8;z-index:40;overflow:auto;padding:18px}
@@ -2557,10 +2558,14 @@ async function decryptBlob(blob,pw){
 let saveT=null;
 function save(){ANC={};clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(!S||!KEY)return;const blob=await encryptObj(S,KEY,SALT);try{localStorage.setItem(STORE,JSON.stringify(blob))}catch(e){alert('No se ha podido guardar en este navegador: '+e.message+'\nExporta una copia de seguridad.')}}
-function emptyState(){return{config:{centro:'CEIP Alcázar y Serrano (Caudete)',curso:cursoActualDefault(),creado:today()},alumnos:[],grupos:[],aplicaciones:[],restricciones:[],recs:{grupo:{},alumno:{},aplic:{},plan:{}},ies:{}}}
+function emptyState(){return{config:{centro:'CEIP Alcázar y Serrano (Caudete)',curso:cursoActualDefault(),creado:today()},alumnos:[],grupos:[],aplicaciones:[],restricciones:[],recs:{grupo:{},alumno:{},aplic:{},plan:{}},emo:{},ies:{}}}
 
 /* ---------- arranque / bloqueo ---------- */
-function boot(){if($('logoHdr'))$('logoHdr').src=LOGO;
+function boot(){if($('logoHdr'))$('logoHdr').src=LOGO;if(!window.crypto||!crypto.subtle)return bootOrient();
+  const hasO=localStorage.getItem(STORE),hasT=localStorage.getItem(EMO_STORE);const modo=localStorage.getItem(MODO_KEY)||(hasO?'orient':hasT?'tutor':null);
+  $('hdrCentro').textContent='';$('hdrCurso').textContent='';
+  if(!modo)return pantallaInicio();if(modo==='tutor')return bootTutor();return bootOrient()}
+function bootOrient(){
   if(!window.crypto||!crypto.subtle){$('main').innerHTML='<div class="card lock"><h2>Navegador no compatible</h2><p>Abre este archivo con Chrome, Edge o Firefox actualizados.</p></div>';return}
   const blob=localStorage.getItem(STORE);
   $('nav').classList.add('hidden');
@@ -2570,10 +2575,10 @@ function boot(){if($('logoHdr'))$('logoHdr').src=LOGO;
     <label>Contraseña (mín. 8 caracteres)</label><input type="password" id="pw1" style="width:100%">
     <label>Repite la contraseña</label><input type="password" id="pw2" style="width:100%">
     <p><button class="b" onclick="crear()">Crear y entrar</button></p>
-    <p class="mut">¿Tienes ya una copia (.sociograma)? <input type="file" id="fimp0" accept=".sociograma,.json" onchange="importFirst(this)"></p></div>`;
+    <p class="mut">¿Tienes ya una copia (.sociograma)? <input type="file" id="fimp0" accept=".sociograma,.json" onchange="importFirst(this)"></p><p class="mut" style="text-align:center"><a href="#" onclick="setModo('tutor');return false">¿Eres tutor/a? Usar el emociómetro del aula</a></p></div>`;
   }else{
     $('main').innerHTML=`<div class="card lock"><div style="text-align:center"><img src="${LOGO}" alt="Logotipo" style="width:96px;height:96px;border-radius:22px"></div><h1 style="color:var(--acc);font-size:20px;margin:6px 0 4px;text-align:center">Sociograma · CEIP Alcázar y Serrano</h1><p class="mut" style="margin-top:0">Caudete · Orientación educativa · Sociograma y clima socioemocional</p><h2>🔒 Datos protegidos</h2><label>Contraseña de orientación</label>
-    <input type="password" id="pw" style="width:100%" onkeydown="if(event.key==='Enter')unlock()"><p><button class="b" onclick="unlock()">Entrar</button> <span id="lmsg" class="mut"></span></p></div>`;
+    <input type="password" id="pw" style="width:100%" onkeydown="if(event.key==='Enter')unlock()"><p><button class="b" onclick="unlock()">Entrar</button> <span id="lmsg" class="mut"></span></p><p class="mut" style="text-align:center"><a href="#" onclick="setModo('tutor');return false">Usar en modo tutoría (emociómetro del aula)</a></p></div>`;
     setTimeout(()=>$('pw')?.focus(),50);
   }
 }
@@ -2585,19 +2590,19 @@ async function unlock(){const pw=$('pw').value;$('lmsg').textContent='Comproband
 async function importFirst(inp){const f=inp.files[0];if(!f)return;const blob=JSON.parse(await f.text());const pw=prompt('Contraseña de esa copia:');if(!pw)return;
   try{const r=await decryptBlob(blob,pw);S=migrate(r.obj);KEY=r.key;SALT=ub64(blob.salt);await saveNow();start()}catch(e){alert('No se ha podido abrir: contraseña incorrecta o archivo dañado')}}
 function migrate(o){const e=emptyState();if(o.config&&!/Alc[aá]zar y Serrano/i.test(o.config.centro||''))o.config.centro=e.config.centro;if(!o.recs)o.recs={};if(!o.recs.plan)o.recs.plan={};for(const k in e)if(o[k]===undefined)o[k]=e[k];for(const k in e.recs)if(!o.recs[k])o.recs[k]={};return o}
-function lockNow(){if(!S)return;saveNow();S=null;KEY=null;closeKiosk(true);boot()}
-setInterval(()=>{if(S&&$('kiosk').classList.contains('hidden')&&Date.now()-lastAct>LOCK_MIN*60000)lockNow()},30000);
+function lockNow(){if(T)return tLock();if(!S)return;saveNow();S=null;KEY=null;closeKiosk(true);boot()}
+setInterval(()=>{if((S||T)&&$('kiosk').classList.contains('hidden')&&Date.now()-lastAct>LOCK_MIN*60000)lockNow()},30000);
 ['click','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>lastAct=Date.now(),true));
 
 /* ---------- navegación ---------- */
-const TABS=[['inicio','🏠 Inicio'],['alumnado','👧 Alumnado y grupos'],['aplic','📝 Recogida de datos'],['analisis','🕸️ Análisis del aula'],['ficha','🧾 Ficha alumno/a'],['agrup','🔀 Agrupamientos'],['ies','🎓 Transición IES'],['ajustes','💾 Copias y ajustes']];
+const TABS=[['inicio','🏠 Inicio'],['alumnado','👧 Alumnado y grupos'],['aplic','📝 Recogida de datos'],['analisis','🕸️ Análisis del aula'],['ficha','🧾 Ficha alumno/a'],['emo','🌈 Emociómetro'],['agrup','🔀 Agrupamientos'],['ies','🎓 Transición IES'],['ajustes','💾 Copias y ajustes']];
 function start(){$('nav').classList.remove('hidden');render()}
 function go(t,extra){TAB=t;if(extra)Object.assign(UI,extra);render();scrollTo(0,0)}
 const UI={grupo:null,aplic:null,crit:'todos',alumno:null,showNeg:false,tutor:false,agr:null};
 function render(){
   $('hdrCentro').textContent='Caudete (Albacete) · Orientación educativa';$('hdrCurso').innerHTML='Curso <select style="padding:2px 4px;font-size:13px" onchange="if(this.value===\'__n\')modalNuevoCurso();else cambiarCurso(this.value)">'+cursosDisponibles().map(c=>`<option ${c===S.config.curso?'selected':''}>${c}</option>`).join('')+'<option value="__n">➕ Nuevo curso…</option></select>';
   $('nav').innerHTML=TABS.map(([k,t])=>`<button class="${k===TAB?'on':''}" onclick="go('${k}')">${t}</button>`).join('');
-  const f={inicio:vInicio,alumnado:vAlumnado,aplic:vAplic,analisis:vAnalisis,ficha:vFicha,agrup:vAgrup,ies:vIES,ajustes:vAjustes}[TAB];
+  const f={inicio:vInicio,alumnado:vAlumnado,aplic:vAplic,analisis:vAnalisis,ficha:vFicha,agrup:vAgrup,ies:vIES,ajustes:vAjustes,emo:vEmo}[TAB];
   $('main').innerHTML=f();
   $('phFecha').textContent=new Date().toLocaleDateString('es-ES');
   if(TAB==='analisis')drawGraph();
@@ -2613,7 +2618,9 @@ function vInicio(){
   let alertas=[];
   for(const ap of apps){const an=analyze(ap,'todos');for(const id of ap.lista){for(const al of alertasAlumno(id,an,ap))if(al.lvl!=='m')alertas.push({...al,id,ap})}}
   alertas.sort((a,b)=>'xhm'.indexOf(a.lvl)-'xhm'.indexOf(b.lvl));
-  return `<div class="card"><h2>Panel del curso ${esc(S.config.curso)}</h2>
+  const emoAl=S.alumnos.filter(a=>!a.baja).map(a=>({a,x:emoAlertas(emoDe(a.id)).filter(y=>y.lvl==='h')})).filter(o=>o.x.length);
+  return `${emoAl.length?`<div class="card" style="border-color:var(--bad)"><h2>🌈 Emociómetro: alumnado que necesita atención (${emoAl.length})</h2>${emoAl.map(o=>`<div class="alert hi"><b><a href="#" onclick="go('ficha',{alumno:'${o.a.id}'});return false">${esc(o.a.nombre)}</a></b> · ${esc(gName(grupoActual(o.a.id)))} — ${o.x.map(y=>y.txt).join(' ')}</div>`).join('')}</div>`:''}
+  <div class="card"><h2>Panel del curso ${esc(S.config.curso)}</h2>
   <div class="kpi"><span class="mut">Alumnado</span><b>${S.alumnos.filter(a=>!a.baja).length}</b></div>
   <div class="kpi"><span class="mut">Grupos este curso</span><b>${gs.length}</b></div>
   <div class="kpi"><span class="mut">Aplicaciones este curso</span><b>${apps.length}</b></div>
@@ -2657,7 +2664,7 @@ function vGrupo(g){
   <button class="bd" onclick="delGrupo('${g.id}')">Eliminar grupo</button></div></div>
   <h3>Alumnado y perfiles</h3>
   <table><tr><th>#</th><th>Nombre</th><th>Sexo</th><th>Rendimiento</th><th>Inmigrante</th><th>Perfiles</th><th>SP</th><th></th></tr>
-  ${rows.map((a,i)=>`<tr><td>${i+1}</td><td><a href="#" onclick="go('ficha',{alumno:'${a.id}'});return false">${esc(a.nombre)}</a></td>
+  ${rows.map((a,i)=>`<tr><td>${i+1}</td><td style="white-space:nowrap"><label title="Foto (opcional)" style="cursor:pointer;margin-right:6px">${a.foto?`<img src="${a.foto}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle">`:'📷'}<input type="file" accept="image/*" capture="user" class="hidden" onchange="fotoAlumno('${a.id}',this)"></label><a href="#" onclick="go('ficha',{alumno:'${a.id}'});return false">${esc(a.nombre)}</a></td>
   <td><select onchange="A('${a.id}').sexo=this.value;save()">${['','H','M','X'].map(s=>`<option ${a.sexo===s?'selected':''}>${s}</option>`).join('')}</select></td>
   <td><select onchange="A('${a.id}').rend=+this.value||null;save()"><option value="">—</option>${REND.map(([v,t])=>`<option value="${v}" ${a.rend===v?'selected':''}>${t}</option>`).join('')}</select></td>
   <td style="text-align:center"><input type="checkbox" ${a.inmig?'checked':''} onchange="A('${a.id}').inmig=this.checked;save()"></td>
@@ -3126,10 +3133,10 @@ const avCol=s=>['#2f6f73','#8e5ea2','#c46a2b','#3c7dc4','#5b8c3a','#b5485d','#6b
 const ini=s=>{const p=s.includes(',')?s.split(',')[1].trim():s;return p.slice(0,1).toUpperCase()};
 const corto=s=>s.includes(',')?s.split(',')[1].trim()+' '+s.split(',')[0].trim().split(' ')[0]:s;
 function kList(){const ap=K.ap;$('kiosk').className='';
-  $('kiosk').innerHTML=`<div class="row"><div class="big" style="flex:1">👋 Toca tu nombre</div><button class="b2" onclick="kExit()">Salir 🔒</button></div>
+  $('kiosk').innerHTML=`<div style="background:linear-gradient(90deg,#2f6f73,#1f4f57);color:#fff;border-radius:18px;padding:12px 18px;margin-bottom:12px;display:flex;align-items:center;gap:14px"><img src="${LOGO}" style="width:56px;height:56px;border-radius:12px"><div><div style="font-size:42px;font-weight:800;line-height:1">${esc(ap.ambito==='nivel'?NIVNOM[ap.nivel]:(NIVNOM[ap.nivel]||'')+' '+(Object.values(ap.grupoDe)[0]||''))}</div><div style="opacity:.85">Sociograma · ${esc(ETAPAS[verOf(ap)])}</div></div></div><div class="row"><div class="big" style="flex:1">👋 Toca tu nombre</div><button class="b2" onclick="kExit()">Salir 🔒</button></div>
   <p class="mut"><b>CEIP Alcázar y Serrano</b> · ${esc(ap.titulo)} · tus respuestas son secretas: solo las ve la orientadora.</p>
   <input placeholder="Buscar mi nombre…" oninput="document.querySelectorAll('#kn .nm').forEach(b=>b.classList.toggle('hidden',!b.dataset.n.includes(norm(this.value))))" style="font-size:20px;width:100%;margin-bottom:12px">
-  <div class="names" id="kn">${ap.lista.map(id=>{const n=nombre(id);return `<div class="nm ${ap.respuestas[id]?'done':''}" data-n="${esc(norm(n))}" onclick="kConfirm('${id}')"><span class="av" style="background:${avCol(n)}">${esc(ini(n))}</span><br>${esc(corto(n))}${ap.ambito==='nivel'?`<br><small>${esc(ap.grupoDe[id])}</small>`:''}</div>`}).join('')}</div>`}
+  <div class="names" id="kn">${ap.lista.map(id=>{const n=nombre(id);return `<div class="nm ${ap.respuestas[id]?'done':''}" data-n="${esc(norm(n))}" onclick="kConfirm('${id}')">${avatar(A(id),56)}<br>${esc(corto(n))}${ap.ambito==='nivel'?`<br><small>${esc(ap.grupoDe[id])}</small>`:''}</div>`}).join('')}</div>`}
 function kConfirm(id){const n=nombre(id);const done=K.ap.respuestas[id];
   $('kiosk').innerHTML=`<div class="q">¿Eres <br><span style="font-size:40px">${esc(corto(n))}</span>?</div>${done?'<p style="text-align:center" class="big">Ya has contestado. Si sigues, se cambiarán tus respuestas.</p>':''}
   <div class="nav" style="justify-content:center"><button class="b2" onclick="K.solo?kExit():kList()">No</button><button class="b" onclick="kStart('${id}')">Sí, soy yo</button></div>`}
@@ -3228,6 +3235,7 @@ function alertasAlumno(id,an,ap){const s=an.st[id],a=A(id),r=ap.respuestas[id]||
   if(r.comentario)out.push({lvl:'m',txt:'Ha escrito un comentario: «'+esc(r.comentario)+'»'});
   if(r.redes===2)out.push({lvl:'h',txt:'Dice que le molestan <b>muchas veces</b> por el móvil, videojuegos o redes: posible ciberacoso, entrevista y valorar el protocolo.'});
   else if(r.redes===1)out.push({lvl:'m',txt:'A veces le molestan por el móvil, videojuegos o redes.'});
+  for(const y of emoAlertas(emoDe(id)).filter(y=>y.lvl==='h'))out.push({lvl:'h',txt:'Emociómetro: '+y.txt});
   const pv=previo(id,ap);
   if(pv&&['rech','ign'].includes(pv.s.cat)&&['rech','ign'].includes(s.cat))out.push({lvl:'h',txt:`Situación <b>persistente</b>: ya era ${CATN[pv.s.cat].toLowerCase()} en ${esc(pv.grupo)}, y sigue igual aunque ha cambiado el grupo o el tiempo.`});
   else if(pv&&['pref','prom','cont'].includes(pv.s.cat)&&['rech','ign'].includes(s.cat))out.push({lvl:'h',txt:`<b>Empeora</b>: antes era ${CATN[pv.s.cat].toLowerCase()} (${esc(pv.grupo)}). Revisar qué ha cambiado (nuevo grupo, conflicto, situación familiar).`});
@@ -3385,7 +3393,8 @@ function vFicha(){
   const grupos=S.grupos.filter(g=>g.alumnos.includes(a.id)).sort((x,y)=>x.curso.localeCompare(y.curso));
   const last=apps[apps.length-1];
   h+=`<div class="card"><h2>${esc(a.nombre)} ${tags(a)}</h2><p class="mut">Grupos: ${grupos.map(g=>esc(gName(g))).join(' → ')||'—'}${a.alias?.length?' · También registrado/a como: '+a.alias.map(esc).join(', '):''}${a.baja?' · <b>'+esc(a.motivoBaja||'Baja')+'</b>':''}</p>
-  <div class="row"><button class="b2" onclick="editPerfiles('${a.id}')">✎ Perfiles</button><button class="b" onclick="modalIndividual('${a.id}')">📝 Sociograma individual</button></div>
+  <div class="row"><button class="b2" onclick="editPerfiles('${a.id}')">✎ Perfiles</button><button class="b" onclick="modalIndividual('${a.id}')">📝 Sociograma individual</button>
+  <label class="b2" style="cursor:pointer">📷 ${a.foto?'Cambiar foto':'Añadir foto'}<input type="file" accept="image/*" capture="user" class="hidden" onchange="fotoAlumno('${a.id}',this)"></label>${a.foto?` <img src="${a.foto}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;vertical-align:middle"> <button class="b2" onclick="A('${a.id}').foto=null;save();render()">Quitar foto</button>`:''}</div>
   <h3>Evolución en los sociogramas</h3><table><tr><th>Fecha</th><th>Aplicación</th><th>Elegido/a</th><th>Rechazado/a</th><th>Estatus</th><th>Clase</th><th>Recreo</th><th>Soledad</th><th>Molestan</th><th>Recíprocas</th></tr>
   ${apps.map(ap=>{const an=analyze(ap,'todos'),s=an.st[a.id],r=ap.respuestas[a.id]||{};return `<tr><td>${fmtD(ap.fecha)}</td><td>${esc(ap.titulo)}</td><td>${s.rP}</td><td>${s.rN}</td><td><span class="cat c-${s.cat}">${CATN[s.cat]}</span></td><td>${r.bClase??'–'}</td><td>${r.bPatio??'–'}</td><td>${['Nunca','A veces','Muchas'][r.soledad]??'–'}</td><td>${['Nunca','A veces','Muchas'][r.molestan]??'–'}</td><td>${[...s.mutP].map(nombre).map(esc).join(', ')}</td></tr>`}).join('')||'<tr><td colspan="10">Sin datos</td></tr>'}</table>${trayectoriaSVG(a.id)}${(()=>{const e=relEstables(a.id);return (e.amigos.length||e.rechazos.length)?`<p><b>Relaciones que se mantienen a lo largo de los cursos</b> (recíprocas en 2 o más sociogramas):<br>🤝 ${e.amigos.map(x=>esc(nombre(x.id))+' ('+x.n+')').join(', ')||'—'}<br>⚡ Rechazo mutuo repetido: ${e.rechazos.map(x=>esc(nombre(x.id))+' ('+x.n+')').join(', ')||'—'}</p>`:''})()}`;
   if(last){const an=analyze(last,'todos'),s=an.st[a.id],r=last.respuestas[a.id]||{};
@@ -3395,6 +3404,7 @@ function vFicha(){
     <h3>Propuesta de recomendaciones</h3><ul>${recsAlumno(a.id,an,last).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
     <button class="b2 noprint" onclick="S.recs.alumno['${a.id}']=(S.recs.alumno['${a.id}']?S.recs.alumno['${a.id}']+'\\n':'')+recsAlumno('${a.id}',analyze(AP('${last.id}'),'todos'),AP('${last.id}')).map(x=>'• '+x).join('\\n');save();render()">✨ Añadir propuesta al plan</button>`}
   h+=`<h3>Plan individual / recomendaciones (editable)</h3><textarea style="min-height:140px" onchange="S.recs.alumno['${a.id}']=this.value;save()">${esc(S.recs.alumno[a.id]||'')}</textarea>
+  ${emoFicha(a.id)}
   <h3>Notas privadas de orientación</h3><textarea onchange="A('${a.id}').notas=this.value;save()">${esc(a.notas||'')}</textarea>
   <p class="noprint"><label class="chk"><input type="checkbox" ${a.baja?'checked':''} onchange="A('${a.id}').baja=this.checked;save()">Baja en el centro (se conserva el historial)</label> <input placeholder="Motivo (traslado, IES…)" value="${esc(a.motivoBaja||'')}" onchange="A('${a.id}').motivoBaja=this.value;save()">
   <label>NIA</label> <input value="${esc(a.nia||'')}" size="12" onchange="A('${a.id}').nia=this.value.trim();save()" title="Nº de identificación del alumno/a (Delphos/EducamosCLM): asegura el reconocimiento entre cursos">
@@ -3603,6 +3613,7 @@ function exportBloque(){const cur=$('exCurso').value,sp=$('exSP').checked;const 
       res.push([fmtD(ap.fecha),ap.titulo,a.nombre,ap.grupoDe[s.id]||'',(a.perfiles||[]).join(', '),s.rP,s.rN,nl([...s.mutP]),nl([...s.mutN]),CATN[s.cat],n1(s.zP),n1(s.zN),r.bClase??'',r.bPatio??'',F[r.soledad]??'',F[r.molestan]??'',s.vict||'',s.agr||'',r.origen||'']);
       if(ap.respuestas[s.id])rsp.push([fmtD(ap.fecha),ap.titulo,a.nombre,ap.grupoDe[s.id]||'',nl(r.p1),nl(r.p2),nl(r.p3),nl(r.n1),nl(r.n2),nl(r.perc),r.bClase??'',r.bPatio??'',F[r.soledad]??'',F[r.molestan]??'',nl(r.molestanQuien),nl(r.testigo),nl(r.ayuda),nl(r.lider),F[r.conflictos]??'',F[r.redes]??'',r.adulto||'',...(sp?[r.comentario||'']:[])])}}
   sh.push(['Resultados',res],['Respuestas',rsp],['Aulas',aul]);
+  sh.push(['Emociometro',[['Fecha','Alumno/a','Grupo','Emoción','Intensidad','Motivo','Quiere hablar','Origen'],...al.flatMap(a=>emoDe(a.id).filter(r=>!cur||true).map(r=>[fmtD(r.f),a.nombre,gr(a.id),EMOS[r.e]?.[1]||r.e,r.i?EMO_INT[r.i-1][1]:'',r.m?MOTN[r.m]?.[2]||'':'',r.h?'Sí':'',r.src||'']))]]);
   sh.push(['Recomendaciones',[['Alumno/a','Grupo','Plan / recomendaciones'],...al.filter(a=>S.recs.alumno[a.id]).map(a=>[a.nombre,gr(a.id),S.recs.alumno[a.id]])]]);
   const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\n/g,'&#10;');
   const cell=v=>typeof v==='number'?`<Cell><Data ss:Type="Number">${v}</Data></Cell>`:`<Cell><Data ss:Type="String">${x(v)}</Data></Cell>`;
@@ -3623,8 +3634,253 @@ async function importar(inp,mode){const f=inp.files[0];if(!f)return;let blob;try
 async function cambiarPw(){const a=prompt('Nueva contraseña (mín. 8):');if(!a||a.length<8)return;if(prompt('Repítela:')!==a)return alert('No coinciden');
   SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(a,SALT);await saveNow();alert('Contraseña cambiada. Las copias exportadas antes siguen con la contraseña antigua.')}
 
+/* =====================================================================
+   EMOCIÓMETRO DIARIO
+   - Modo tutoría: la tablet de cada aula, con su propia contraseña. El alumnado
+     registra cada día (o cuando se decida) cómo se siente. Fotos opcionales,
+     guardadas solo en esa tablet.
+   - Modo orientación: prepara el archivo de cada aula, recibe los registros
+     (cifrados con la clave pública de orientación) y los integra en la ficha.
+   ===================================================================== */
+const EMO_STORE='emociometroAula_v1', MODO_KEY='sociogramaModo';
+const EMOS={alegre:['😄','Alegre',2],tranquilo:['😌','Tranquilo/a',1],ilusionado:['🤩','Ilusionado/a',2],cansado:['🥱','Cansado/a',0],
+  triste:['😢','Triste',-2],enfadado:['😠','Enfadado/a',-2],preocupado:['😟','Preocupado/a o nervioso/a',-1],miedo:['😨','Con miedo',-2]};
+const EMO_ETAPA={I:['alegre','triste','enfadado','miedo'],C1:['alegre','tranquilo','cansado','triste','enfadado','miedo'],
+  C2:['alegre','tranquilo','ilusionado','cansado','triste','enfadado','preocupado','miedo'],C3:['alegre','tranquilo','ilusionado','cansado','triste','enfadado','preocupado','miedo']};
+const EMO_INT=[[1,'Un poco','·'],[2,'Bastante','··'],[3,'Mucho','···']];
+const EMO_MOT=[['casa','🏠','Algo de casa'],['companeros','👫','Mis compañeros/as'],['clase','📚','Las tareas o la clase'],['recreo','⚽','El recreo'],['salud','🤒','Me encuentro mal o tengo sueño'],['otro','❓','Otra cosa'],['secreto','🤐','Prefiero no decirlo']];
+const MOTN=Object.fromEntries(EMO_MOT.map(m=>[m[0],m]));
+const DIAS=[[1,'L'],[2,'M'],[3,'X'],[4,'J'],[5,'V']];
+const val=e=>EMOS[e]?.[2]??0;
+const negativa=e=>val(e)<0;
+function emoPreguntas(etapa,cfg){return {emos:EMO_ETAPA[etapa]||EMO_ETAPA.C2,int:etapa!=='I',mot:(cfg?.motivo!==false)&&etapa!=='I',hablar:cfg?.hablar!==false}}
+/* --- análisis de una serie de registros [{f,e,i,m,h}] --- */
+function emoAlertas(regs,hoy=today()){const out=[];if(!regs?.length)return out;const R=regs.slice().sort((a,b)=>a.f.localeCompare(b.f));const last=R[R.length-1];
+  const reciente=(new Date(hoy)-new Date(last.f))/864e5<=14;if(!reciente)return out;
+  const hab=R.filter(r=>r.h&&(new Date(hoy)-new Date(r.f))/864e5<=7);if(hab.length)out.push({lvl:'h',txt:`🙋 Ha pedido hablar con alguien (${hab.map(r=>fmtD(r.f)).join(', ')}).`});
+  let racha=0;for(let i=R.length-1;i>=0&&negativa(R[i].e);i--)racha++;
+  if(racha>=3)out.push({lvl:'h',txt:`${racha} registros seguidos con emociones negativas (último: ${EMOS[last.e][0]} ${EMOS[last.e][1].toLowerCase()}).`});
+  else if(negativa(last.e)&&last.i===3)out.push({lvl:'m',txt:`Último registro: ${EMOS[last.e][0]} ${EMOS[last.e][1].toLowerCase()}, con intensidad «mucho»${last.m?' · '+MOTN[last.m]?.[2].toLowerCase():''}.`});
+  const ult30=R.filter(r=>(new Date(hoy)-new Date(r.f))/864e5<=30),neg30=ult30.filter(r=>negativa(r.e)).length;
+  if(racha<3&&ult30.length>=6&&neg30/ult30.length>=0.5)out.push({lvl:'h',txt:`Emociones negativas muy frecuentes: ${neg30} de sus ${ult30.length} registros del último mes.`});
+  else if(racha<3&&ult30.length>=6&&neg30/ult30.length>=0.35)out.push({lvl:'m',txt:`Emociones negativas frecuentes: ${neg30} de ${ult30.length} registros del último mes.`});
+  if(R.length>=8){const a=R.slice(-3).reduce((s,r)=>s+val(r.e),0)/3,b=R.slice(-13,-3).reduce((s,r)=>s+val(r.e),0)/Math.min(10,R.length-3);if(b-a>=1.5)out.push({lvl:'h',txt:'Cambio brusco: sus últimos registros son mucho más negativos de lo habitual.'})}
+  const m14=R.filter(r=>(new Date(hoy)-new Date(r.f))/864e5<=14&&negativa(r.e)&&r.m&&r.m!=='secreto'&&r.m!=='otro');const cnt={};m14.forEach(r=>cnt[r.m]=(cnt[r.m]||0)+1);
+  for(const [m,n] of Object.entries(cnt))if(n>=2)out.push({lvl:'m',txt:`Motivo repetido en las últimas 2 semanas: ${MOTN[m][1]} ${MOTN[m][2].toLowerCase()} (${n} veces).`});
+  return out}
+function emoCelda(r){if(!r)return '<td style="text-align:center;color:#ccc">·</td>';const v=val(r.e);const bg=v>=1?'#e6f4ea':v===0?'#f4f4f0':v===-1?'#fff4e0':'#fde6e6';
+  return `<td title="${esc(EMOS[r.e][1])}${r.i?' · '+EMO_INT[r.i-1][1].toLowerCase():''}${r.m?' · '+esc(MOTN[r.m]?.[2]||''):''}${r.h?' · quiere hablar':''}" style="text-align:center;background:${bg};font-size:20px">${EMOS[r.e][0]}${r.h?'<sup>🙋</sup>':''}</td>`}
+function emoTabla(alumnos,regsDe,dias){// alumnos [{id,nombre,foto}], regsDe(id)->[]
+  return `<div style="overflow:auto"><table><tr><th>Alumno/a</th>${dias.map(d=>`<th style="text-align:center;font-size:12px">${['D','L','M','X','J','V','S'][new Date(d).getDay()]}<br>${d.slice(8)}/${d.slice(5,7)}</th>`).join('')}<th>Alertas</th></tr>
+  ${alumnos.map(a=>{const R=regsDe(a.id);const by=Object.fromEntries(R.map(r=>[r.f,r]));const al=emoAlertas(R);
+    return `<tr><td style="white-space:nowrap">${a.foto?`<img src="${a.foto}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:5px">`:''}${esc(a.nombre)}</td>${dias.map(d=>emoCelda(by[d])).join('')}<td>${al.map(x=>`<span title="${esc(x.txt.replace(/<[^>]+>/g,''))}" style="cursor:help">${x.lvl==='h'?'🔴':'🟠'}</span>`).join('')}</td></tr>`}).join('')}</table></div>`}
+function ultimosDias(n,regsAll){const s=new Set(regsAll.map(r=>r.f));s.add(today());return [...s].sort().slice(-n)}
+/* --- fotos: cámara o archivo, reducidas a 200 px --- */
+function leerFoto(file){return new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=200,m=Math.min(im.width,im.height);c.width=c.height=s;
+  c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,s,s);ok(c.toDataURL('image/jpeg',0.72))};im.onerror=ko;im.src=fr.result};fr.onerror=ko;fr.readAsDataURL(file)})}
+const avatar=(a,size=64)=>a.foto?`<img src="${a.foto}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.2)">`
+  :`<span class="av" style="background:${avCol(a.nombre)};width:${size}px;height:${size}px;font-size:${Math.round(size/2.2)}px">${esc(ini(a.nombre))}</span>`;
+/* --- criptografía: orientación tiene un par de claves; la tutoría cifra con la pública --- */
+async function emoClaves(){if(!S.emoKeys){const k=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+    S.emoKeys={pub:await crypto.subtle.exportKey('jwk',k.publicKey),priv:await crypto.subtle.exportKey('jwk',k.privateKey)};await saveNow()}return S.emoKeys}
+async function cifrarParaOrientacion(obj,pubJwk){const pub=await crypto.subtle.importKey('jwk',pubJwk,{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const eph=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'ECDH',public:pub},eph.privateKey,{name:'AES-GCM',length:256},false,['encrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return {app:'Emociometro',v:1,epk:await crypto.subtle.exportKey('jwk',eph.publicKey),iv:b64(iv),data:b64big(ct),fecha:new Date().toISOString()}}
+async function descifrarDeTutoria(blob){const {priv}=await emoClaves();const pk=await crypto.subtle.importKey('jwk',priv,{name:'ECDH',namedCurve:'P-256'},false,['deriveKey']);
+  const epk=await crypto.subtle.importKey('jwk',blob.epk,{name:'ECDH',namedCurve:'P-256'},false,[]);
+  const key=await crypto.subtle.deriveKey({name:'ECDH',public:epk},pk,{name:'AES-GCM',length:256},false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(blob.iv)},key,ub64(blob.data))))}
+
+/* ===================== KIOSCO DEL EMOCIÓMETRO (común) ===================== */
+let EK=null; // {alumnos:[{id,nombre,foto}], etapa, cfg, guardar(id,reg), hechos(id)->bool, salir()}
+function emoKiosk(opts){EK={...opts,stu:null,paso:0,r:{}};document.body.style.overflow='hidden';$('kiosk').classList.remove('hidden');eList()}
+function eCerrar(){$('kiosk').classList.add('hidden');document.body.style.overflow='';EK=null}
+function eList(){const inf=EK.etapa==='I';$('kiosk').className=inf?'inf':'';
+  $('kiosk').innerHTML=`${EK.cartel?`<div style="background:linear-gradient(90deg,#2f6f73,#1f4f57);color:#fff;border-radius:18px;padding:14px 20px;margin-bottom:14px;display:flex;align-items:center;gap:16px"><img src="${LOGO}" style="width:64px;height:64px;border-radius:14px"><div style="flex:1"><div style="font-size:52px;font-weight:800;line-height:1">${esc(EK.cartel)}</div><div style="font-size:17px;opacity:.85">${esc(EK.subcartel||'')}</div></div></div>`:''}<div class="row"><div class="big" style="flex:1">🌈 ¿Cómo te sientes hoy? <span class="mut" style="font-size:16px">Toca tu ${EK.alumnos.some(a=>a.foto)?'foto':'nombre'}</span></div><button class="b2" onclick="EK.salir()">Salir 🔒</button></div>
+  <p class="mut">${EK.titulo?esc(EK.titulo)+' · ':''}${new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})} · ${EK.alumnos.filter(a=>EK.hechos(a.id)).length}/${EK.alumnos.length} ✓</p>
+  <div class="names" style="grid-template-columns:repeat(auto-fill,minmax(${inf?150:140}px,1fr))">${EK.alumnos.map(a=>`<div class="nm ${EK.hechos(a.id)?'done':''}" onclick="eConfirm('${a.id}')">${avatar(a,inf?96:72)}<br>${esc(corto(a.nombre))}${EK.hechos(a.id)?' ✓':''}</div>`).join('')}</div>`}
+function eConfirm(id){const a=EK.alumnos.find(x=>x.id===id);EK.stu=id;EK.r={};
+  $('kiosk').innerHTML=`<div style="text-align:center;margin-top:30px">${avatar(a,170)}<div class="q">¿Eres ${esc(corto(a.nombre))}?</div></div>
+  <div class="nav" style="justify-content:center;gap:30px"><button class="b2" onclick="eList()">No</button><button class="b" onclick="eEmo()">Sí, soy yo</button></div>`;hablar('¿Eres '+corto(a.nombre)+'?')}
+function eEmo(){const P=emoPreguntas(EK.etapa,EK.cfg);const big=EK.etapa==='I';
+  $('kiosk').innerHTML=`<div class="q">¿Cómo te sientes hoy? <button class="b2" style="font-size:22px" onclick="hablar('¿Cómo te sientes hoy? '+${esc(JSON.stringify(P.emos.map(e=>EMOS[e][1].replace('/a','')).join(', ')))})">🔊</button></div>
+  <div class="faces">${P.emos.map(e=>`<div class="face" style="font-size:${big?110:80}px" onclick="EK.r.e='${e}';hablar('${EMOS[e][1].replace('/a','')}');setTimeout(()=>${P.int?'eInt()':(P.hablar?'eHab()':'eFin()')},${big?700:300})">${EMOS[e][0]}<small style="font-size:${big?22:18}px">${EMOS[e][1]}</small></div>`).join('')}</div>
+  <div class="nav"><button class="b2" onclick="eList()">⬅ Volver</button></div>`;
+  if(big||['C1'].includes(EK.etapa))hablar('¿Cómo te sientes hoy?')}
+function eInt(){const e=EMOS[EK.r.e];
+  $('kiosk').innerHTML=`<div class="icon">${e[0]}</div><div class="q">¿Cuánto te sientes ${esc(e[1].toLowerCase())}?</div>
+  <div class="faces">${EMO_INT.map(([v,t])=>`<div class="face" style="font-size:${30+v*16}px" onclick="EK.r.i=${v};${'negativa(EK.r.e)&&emoPreguntas(EK.etapa,EK.cfg).mot?eMot():(emoPreguntas(EK.etapa,EK.cfg).hablar?eHab():eFin())'}">${e[0]}<small>${t}</small></div>`).join('')}</div>
+  <div class="nav"><button class="b2" onclick="eEmo()">⬅ Atrás</button></div>`}
+function eMot(){$('kiosk').innerHTML=`<div class="q">¿Por qué crees que te sientes así? <span class="mut" style="font-size:18px">(si quieres)</span></div>
+  <div class="faces">${EMO_MOT.map(([k,ic,t])=>`<div class="face" style="font-size:56px;max-width:190px" onclick="EK.r.m='${k}';${emoPreguntas(EK.etapa,EK.cfg).hablar?'eHab()':'eFin()'}">${ic}<small>${t}</small></div>`).join('')}</div>
+  <div class="nav"><button class="b2" onclick="eInt()">⬅ Atrás</button><button class="b2" onclick="${emoPreguntas(EK.etapa,EK.cfg).hablar?'eHab()':'eFin()'}">Saltar ➡</button></div>`}
+function eHab(){$('kiosk').innerHTML=`<div class="icon">🙋</div><div class="q">¿Quieres hablar hoy con tu maestro o maestra?</div>
+  <div class="faces"><div class="face" onclick="EK.r.h=false;eFin()">👍<small>No, gracias</small></div><div class="face" onclick="EK.r.h=true;eFin()">🙋<small>Sí, quiero hablar</small></div></div>`;
+  if(EK.etapa==='I'||EK.etapa==='C1')hablar('¿Quieres hablar hoy con tu maestro o maestra?')}
+function eFin(){const r={f:today(),e:EK.r.e,ts:new Date().toISOString()};if(EK.r.i)r.i=EK.r.i;if(EK.r.m)r.m=EK.r.m;if(EK.r.h)r.h=true;EK.guardar(EK.stu,r);
+  const pos=val(r.e)>0;$('kiosk').innerHTML=`<div class="icon" style="margin-top:60px">${pos?'🌟':'🤗'}</div><div class="q">¡Gracias! ${pos?'¡Que tengas un gran día!':(r.h?'Tu maestro/a hablará contigo.':'Si lo necesitas, puedes hablar con tu maestro/a.')}</div>`;
+  hablar('¡Gracias!');setTimeout(()=>{if(EK)eList()},2200)}
+
+/* ===================== MODO TUTORÍA ===================== */
+let T=null,TKEY=null,TSALT=null,TTAB='hoy';
+const tAl=id=>T.alumnos.find(a=>a.id===id);
+function setModo(m){localStorage.setItem(MODO_KEY,m);S=null;KEY=null;T=null;TKEY=null;boot()}
+function pantallaInicio(){$('nav').classList.add('hidden');
+  $('main').innerHTML=`<div class="card lock" style="max-width:560px"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:96px;height:96px;border-radius:22px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Sociograma · CEIP Alcázar y Serrano</h1></div>
+  <h2>¿Quién va a usar este dispositivo?</h2>
+  <p><button class="b" style="width:100%;padding:14px;font-size:16px" onclick="setModo('tutor')">🌈 Tutoría: emociómetro diario de mi aula</button></p>
+  <p class="mut">Para la tablet o el ordenador del aula. El alumnado marca cada día cómo se siente y la tutora o el tutor ve el resumen y las alertas.</p>
+  <p><button class="b2" style="width:100%;padding:14px;font-size:16px" onclick="setModo('orient')">🧭 Orientación: sociograma completo</button></p>
+  <p class="mut">Para el ordenador de orientación: sociogramas, agrupamientos, transición al IES y recepción del emociómetro de todas las aulas.</p></div>`}
+function bootTutor(){$('nav').classList.add('hidden');const blob=localStorage.getItem(EMO_STORE);
+  const cambiar=`<p class="mut" style="text-align:center"><a href="#" onclick="setModo('orient');return false">Usar en modo orientación</a></p>`;
+  if(!blob){$('main').innerHTML=`<div class="card lock" style="max-width:560px"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:80px;height:80px;border-radius:18px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Emociómetro del aula</h1><p class="mut">CEIP Alcázar y Serrano</p></div>
+    <h2>Puesta en marcha (tutoría)</h2>
+    <p><b>1.</b> Carga el <b>archivo de tu aula</b> (.aula) que te ha dado orientación: trae la lista de tu alumnado y la clave para enviarle los registros de forma segura.<br><input type="file" id="tAula" accept=".aula,.json"></p>
+    <p class="mut">¿No lo tienes todavía? Puedes empezar escribiendo la lista a mano y cargar el archivo más adelante (en Ajustes).</p>
+    <p><b>2.</b> Crea tu contraseña de tutoría (mín. 6 caracteres). Sirve para ver los datos y para salir del modo alumnado.<br>
+    <input type="password" id="tpw1" placeholder="Contraseña" style="width:100%;margin:4px 0"><input type="password" id="tpw2" placeholder="Repite la contraseña" style="width:100%"></p>
+    <p><button class="b" onclick="tCrear()">Empezar</button></p>${cambiar}</div>`;return}
+  $('main').innerHTML=`<div class="card lock"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:80px;height:80px;border-radius:18px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Emociómetro del aula</h1><p class="mut">${esc(JSON.parse(blob).etiqueta||'CEIP Alcázar y Serrano')}</p></div>
+  <label>Contraseña de tutoría</label><input type="password" id="tpw" style="width:100%" onkeydown="if(event.key==='Enter')tUnlock()"><p><button class="b" onclick="tUnlock()">Entrar</button> <span id="tmsg" class="mut"></span></p>${cambiar}</div>`;setTimeout(()=>$('tpw')?.focus(),50)}
+function tVacio(){return {config:{grupo:'',curso:cursoActualDefault(),etapa:'C2',nivel:'',frecuencia:'diaria',dias:[1,2,3,4,5],motivo:true,hablar:true,pub:null,aulaId:null},alumnos:[],registros:{},envios:[]}}
+function aplicarAula(o){const c=T.config;Object.assign(c,{grupo:o.grupo,curso:o.curso,etapa:o.etapa,nivel:o.nivel,pub:o.pub,aulaId:o.aulaId,centro:o.centro});
+  for(const a of o.alumnos){let x=T.alumnos.find(y=>y.id===a.id)||T.alumnos.find(y=>norm(y.nombre)===norm(a.nombre));
+    if(x){const old=x.id;x.id=a.id;x.nombre=a.nombre;if(a.foto&&!x.foto)x.foto=a.foto;if(old!==a.id&&T.registros[old]){T.registros[a.id]=(T.registros[a.id]||[]).concat(T.registros[old]);delete T.registros[old]}}
+    else T.alumnos.push({id:a.id,nombre:a.nombre,foto:a.foto||null})}}
+async function tCrear(){const a=$('tpw1').value,b=$('tpw2').value;if(a.length<6)return alert('Mínimo 6 caracteres');if(a!==b)return alert('Las contraseñas no coinciden');
+  T=tVacio();const f=$('tAula').files[0];if(f){try{const o=JSON.parse(await f.text());if(o.app!=='EmociometroAula')throw 0;aplicarAula(o)}catch(e){return alert('Ese archivo no es un archivo de aula válido.')}}
+  TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(a,TSALT);await tSaveNow();TTAB=T.alumnos.length?'hoy':'alumnado';tRender()}
+async function tUnlock(){const pw=$('tpw').value;$('tmsg').textContent='Comprobando…';const blob=JSON.parse(localStorage.getItem(EMO_STORE));
+  try{const r=await decryptBlob(blob,pw);T=r.obj;TKEY=r.key;TSALT=ub64(blob.salt);TTAB='hoy';tRender();tAvisos()}catch(e){$('tmsg').textContent='Contraseña incorrecta'}}
+let tSaveT=null;function tSave(){clearTimeout(tSaveT);tSaveT=setTimeout(tSaveNow,250)}
+async function tSaveNow(){if(!T||!TKEY)return;const blob=await encryptObj(T,TKEY,TSALT);blob.etiqueta=T.config.grupo?('Aula '+T.config.grupo):'';
+  try{localStorage.setItem(EMO_STORE,JSON.stringify(blob))}catch(e){alert('No se ha podido guardar: '+e.message+'\nQuita algunas fotos o envía y limpia registros antiguos.')}}
+function tLock(){if(!T)return;tSaveNow();T=null;TKEY=null;if(EK)eCerrar();boot()}
+function tocaHoy(){const c=T.config,d=new Date().getDay();if(d===0||d===6)return false;if(c.frecuencia==='diaria')return true;if(c.frecuencia==='dias')return (c.dias||[]).includes(d);return false}
+const TTABS=[['hoy','🌈 Hoy'],['semana','📅 Semana'],['alumnado','👧 Alumnado y fotos'],['enviar','📤 Enviar a orientación'],['ajustes','⚙️ Ajustes']];
+function tRender(){$('nav').classList.remove('hidden');$('hdrCentro').textContent='Emociómetro · '+(T.config.grupo||'mi aula');$('hdrCurso').textContent=T.config.curso||'';
+  $('nav').innerHTML=TTABS.map(([k,t])=>`<button class="${k===TTAB?'on':''}" onclick="TTAB='${k}';tRender()">${t}</button>`).join('');
+  $('main').innerHTML=({hoy:tHoy,semana:tSemana,alumnado:tAlumnado,enviar:tEnviar,ajustes:tAjustes})[TTAB]()}
+function tRegs(id){return T.registros[id]||[]}
+function tGuardarReg(id,r){const L=T.registros[id]=(T.registros[id]||[]).filter(x=>x.f!==r.f);L.push(r);tSaveNow()}
+function tAvisos(){if(!T)return;const al=T.alumnos.map(a=>({a,x:emoAlertas(tRegs(a.id)).filter(y=>y.lvl==='h')})).filter(o=>o.x.length);if(!al.length)return;
+  modal(`<h2>⚠️ Aviso: alumnado que necesita atención</h2><p class="mut">Emociones negativas varios días seguidos, muy frecuentes en el último mes o petición de hablar.</p>${al.map(o=>`<div class="alert hi">${avatar(o.a,34)} <b>${esc(o.a.nombre)}</b><br>${o.x.map(y=>y.txt).join('<br>')}</div>`).join('')}
+  <p class="mut">Sugerencia: habla hoy con él o ella en un momento tranquilo y, si se mantiene, coméntalo con orientación (también le llega en el próximo envío).</p><button class="b" onclick="closeModal()">Entendido</button>`)}
+function tEmpezar(){emoKiosk({alumnos:T.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)),etapa:T.config.etapa,cfg:T.config,titulo:'',cartel:T.config.grupo||'Mi aula',subcartel:(ETAPAS[T.config.etapa]||'')+' · CEIP Alcázar y Serrano · '+(T.config.curso||''),
+  guardar:tGuardarReg,hechos:id=>tRegs(id).some(r=>r.f===today()),salir:async()=>{const pw=prompt('Contraseña de tutoría para salir:');if(!pw)return;try{await decryptBlob(JSON.parse(localStorage.getItem(EMO_STORE)),pw);eCerrar();tRender();tAvisos()}catch(e){alert('Contraseña incorrecta')}}})}
+function tHoy(){if(!T.alumnos.length)return `<div class="card"><h2>Primero, tu alumnado</h2><p>Añade la lista de tu clase en <a href="#" onclick="TTAB='alumnado';tRender();return false">Alumnado y fotos</a> o carga el archivo de aula en Ajustes.</p></div>`;
+  const hechos=T.alumnos.filter(a=>tRegs(a.id).some(r=>r.f===today()));const al=T.alumnos.map(a=>({a,al:emoAlertas(tRegs(a.id))})).filter(x=>x.al.length);
+  const ult=T.envios[T.envios.length-1];const diasEnv=ult?Math.floor((Date.now()-new Date(ult.fecha))/864e5):null;
+  return `<div style="background:linear-gradient(90deg,#2f6f73,#1f4f57);color:#fff;border-radius:16px;padding:16px 22px;margin-bottom:14px;display:flex;align-items:center;gap:16px"><img src="${LOGO}" style="width:60px;height:60px;border-radius:14px"><div><div style="font-size:44px;font-weight:800;line-height:1">${esc(T.config.grupo||'Mi aula')}</div><div style="opacity:.85">${esc(ETAPAS[T.config.etapa]||'')} · ${esc(T.config.curso||'')} · Emociómetro del aula</div></div></div>
+  <div class="card" style="text-align:center"><h2>${new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</h2>
+  <p>${tocaHoy()?'Hoy toca el emociómetro.':T.config.frecuencia==='libre'?'Pásalo cuando lo consideres.':'Hoy no está programado, pero puedes pasarlo igualmente.'} · <b>${hechos.length} de ${T.alumnos.length}</b> han registrado hoy.</p>
+  <button class="b" style="font-size:20px;padding:14px 28px" onclick="tEmpezar()">▶ Empezar el emociómetro</button>
+  <p class="mut">El alumnado se turna en la tablet: toca su ${T.alumnos.some(a=>a.foto)?'foto':'nombre'}, elige cómo se siente y listo (menos de 30 segundos).</p></div>
+  ${hechos.length?`<div class="card"><h2>Así ha llegado hoy la clase</h2><div class="row">${hechos.map(a=>{const r=tRegs(a.id).find(x=>x.f===today());return `<div style="text-align:center;width:92px">${avatar(a,48)}<div style="font-size:30px">${EMOS[r.e][0]}${r.h?'🙋':''}</div><div class="mut" style="font-size:11px">${esc(corto(a.nombre))}</div></div>`}).join('')}</div></div>`:''}
+  <div class="card"><h2>Alertas</h2>${al.length?al.map(x=>x.al.map(y=>`<div class="alert ${y.lvl==='h'?'hi':''}"><b>${esc(x.a.nombre)}</b> — ${y.txt}</div>`).join('')).join(''):'<div class="ok">Sin alertas.</div>'}
+  <p class="mut">Si alguien ha pedido hablar o se repite una emoción negativa, habla con él o ella y, si te preocupa, coméntalo con orientación.</p></div>
+  ${T.config.pub&&(diasEnv===null||diasEnv>=7)?`<div class="alert">📤 ${ult?'Hace '+diasEnv+' días que no envías':'Aún no has enviado'} los registros a orientación. <a href="#" onclick="TTAB='enviar';tRender();return false">Enviar ahora</a></div>`:''}`}
+function tSemana(){const all=Object.values(T.registros).flat();const dias=ultimosDias(10,all);
+  return `<div class="card"><h2>Últimos ${dias.length} días con registros</h2>${emoTabla(T.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)),tRegs,dias)}
+  <p class="mut">Pasa el ratón (o mantén pulsado) sobre una cara para ver la intensidad y el motivo. 🔴 alerta importante · 🟠 a tener en cuenta · 🙋 quiere hablar.</p></div>
+  <div class="card"><h2>Resumen del grupo</h2>${(()=>{const c={};all.filter(r=>dias.includes(r.f)).forEach(r=>c[r.e]=(c[r.e]||0)+1);const tot=Object.values(c).reduce((a,b)=>a+b,0)||1;
+    return Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([e,n])=>`<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span style="width:200px">${EMOS[e][0]} ${EMOS[e][1]}</span><div style="background:${val(e)<0?'#e9a6a6':val(e)>0?'#9fd4b0':'#ccc'};height:16px;width:${Math.round(300*n/tot)}px;border-radius:4px"></div><span class="mut">${Math.round(100*n/tot)} %</span></div>`).join('')||'<p class="mut">Sin registros.</p>'})()}</div>`}
+function tAlumnado(){const L=T.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  return `<div class="card"><h2>Alumnado del aula (${L.length})</h2>
+  <p class="mut">Las fotos son opcionales y <b>solo se guardan en esta tablet</b> (no se envían a orientación). Úsalas únicamente con la autorización de imagen de las familias.</p>
+  <table><tr><th>Foto</th><th>Nombre</th><th></th></tr>${L.map(a=>`<tr><td>${avatar(a,48)}</td><td><input value="${esc(a.nombre)}" style="width:100%" onchange="tAl('${a.id}').nombre=this.value;tSave()"></td>
+  <td style="white-space:nowrap"><label class="b2" style="cursor:pointer">📷 ${a.foto?'Cambiar':'Foto'}<input type="file" accept="image/*" capture="user" class="hidden" onchange="tFoto('${a.id}',this)"></label>
+  ${a.foto?`<button class="b2" onclick="tAl('${a.id}').foto=null;tSave();tRender()">Quitar foto</button>`:''}
+  ${T.config.aulaId?'':`<button class="bd" onclick="if(confirm('¿Quitar a ${esc(a.nombre)} y sus registros?')){T.alumnos=T.alumnos.filter(x=>x.id!=='${a.id}');delete T.registros['${a.id}'];tSave();tRender()}">Quitar</button>`}</td></tr>`).join('')}</table>
+  ${T.config.aulaId?'<p class="mut">La lista viene del archivo de orientación. Si hay cambios en el alumnado, pide a orientación un archivo de aula nuevo y cárgalo en Ajustes: se conservan los registros y las fotos.</p>':`<h3>Añadir alumnado</h3><p class="mut">Un nombre por línea (Apellidos, Nombre).</p><textarea id="tPegar"></textarea><button class="b" onclick="tPegar()">Añadir</button>`}</div>`}
+async function tFoto(id,inp){const f=inp.files[0];if(!f)return;try{tAl(id).foto=await leerFoto(f);await tSaveNow();tRender()}catch(e){alert('No se ha podido leer la imagen.')}}
+function tPegar(){let n=0;for(const l of $('tPegar').value.split(/\r?\n/)){const nm=l.split('\t')[0].trim();if(!nm||T.alumnos.some(a=>norm(a.nombre)===norm(nm)))continue;T.alumnos.push({id:'t_'+uid(),nombre:nm,foto:null});n++}tSave();tRender();alert(n+' alumnos/as añadidos.')}
+function tEnviar(){const c=T.config;const ult=T.envios[T.envios.length-1];
+  return `<div class="card"><h2>📤 Enviar los registros a orientación</h2>
+  ${c.pub?`<p>Se descarga un archivo <b>.emociometro</b> cifrado que <b>solo puede abrir orientación</b>. Envíalo por el Teams del Equipo de Orientación o déjalo en la carpeta compartida. Recomendado: una vez por semana.</p>
+  <p><button class="b" onclick="tExportar()">⬇ Descargar archivo para orientación</button></p>
+  <p class="mut">${ult?'Último envío: '+new Date(ult.fecha).toLocaleDateString('es-ES')+' ('+ult.n+' registros).':'Todavía no has enviado ningún archivo.'} Se envían siempre los registros de los últimos 60 días; orientación no duplica los que ya tenía.</p>`
+  :`<div class="alert">Para enviar los registros necesitas el <b>archivo de aula</b> de orientación (trae la clave de cifrado). Cárgalo en <a href="#" onclick="TTAB='ajustes';tRender();return false">Ajustes</a>.</div>`}
+  <h3>Descargar para mí (tutoría)</h3><p class="mut">Hoja de cálculo con los registros del aula, sin fotos. No va cifrada: guárdala en un lugar seguro.</p><button class="b2" onclick="tCSV()">⬇ CSV de registros</button></div>`}
+async function tExportar(){const desde=new Date(Date.now()-60*864e5).toISOString().slice(0,10);const reg={};let n=0;
+  for(const [id,L] of Object.entries(T.registros)){const x=L.filter(r=>r.f>=desde);if(x.length){reg[id]=x;n+=x.length}}
+  const obj={aulaId:T.config.aulaId,grupo:T.config.grupo,curso:T.config.curso,etapa:T.config.etapa,alumnos:T.alumnos.map(a=>({id:a.id,nombre:a.nombre})),registros:reg,enviado:new Date().toISOString()};
+  const blob=await cifrarParaOrientacion(obj,T.config.pub);blob.etiqueta=T.config.grupo;
+  download(JSON.stringify(blob),'emociometro_'+(T.config.grupo||'aula').replace(/\W+/g,'_')+'_'+today()+'.emociometro','application/json');
+  T.envios.push({fecha:new Date().toISOString(),n});tSave();tRender()}
+function tCSV(){const rows=[['Fecha','Alumno/a','Emoción','Intensidad','Motivo','Quiere hablar']];
+  for(const a of T.alumnos)for(const r of tRegs(a.id))rows.push([fmtD(r.f),a.nombre,EMOS[r.e][1],r.i?EMO_INT[r.i-1][1]:'',r.m?MOTN[r.m][2]:'',r.h?'Sí':'']);
+  rows.sort((a,b)=>a[0].split('/').reverse().join().localeCompare(b[0].split('/').reverse().join()));
+  download(rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n'),'emociometro_'+(T.config.grupo||'aula').replace(/\W+/g,'_')+'.csv','text/csv;charset=utf-8','﻿')}
+function tAjustes(){const c=T.config;
+  return `<div class="card"><h2>Frecuencia</h2>
+  <label class="chk"><input type="radio" name="tf" ${c.frecuencia==='diaria'?'checked':''} onchange="T.config.frecuencia='diaria';tSave();tRender()">Todos los días lectivos</label>
+  <label class="chk"><input type="radio" name="tf" ${c.frecuencia==='dias'?'checked':''} onchange="T.config.frecuencia='dias';tSave();tRender()">Solo algunos días:</label>
+  ${DIAS.map(([d,t])=>`<label class="chk"><input type="checkbox" ${c.dias?.includes(d)?'checked':''} ${c.frecuencia!=='dias'?'disabled':''} onchange="T.config.dias=this.checked?[...new Set([...(T.config.dias||[]),${d}])]:(T.config.dias||[]).filter(x=>x!==${d});tSave()">${t}</label>`).join('')}
+  <label class="chk"><input type="radio" name="tf" ${c.frecuencia==='libre'?'checked':''} onchange="T.config.frecuencia='libre';tSave();tRender()">Cuando yo decida (tras el recreo, después de un conflicto…)</label></div>
+  <div class="card"><h2>Preguntas</h2><p>Etapa del cuestionario: <select onchange="T.config.etapa=this.value;tSave()">${Object.entries(ETAPAS).map(([k,v])=>`<option value="${k}" ${c.etapa===k?'selected':''}>${v}</option>`).join('')}</select>
+  <span class="mut">(${(EMO_ETAPA[c.etapa]||[]).map(e=>EMOS[e][0]).join(' ')})</span></p>
+  <label class="chk"><input type="checkbox" ${c.motivo!==false?'checked':''} onchange="T.config.motivo=this.checked;tSave()">Preguntar el motivo cuando la emoción es negativa (no en Infantil)</label><br>
+  <label class="chk"><input type="checkbox" ${c.hablar!==false?'checked':''} onchange="T.config.hablar=this.checked;tSave()">Preguntar «¿Quieres hablar hoy con tu maestro/a?»</label></div>
+  <div class="card"><h2>Archivo de aula de orientación</h2><p>${c.aulaId?'✅ Cargado: aula <b>'+esc(c.grupo)+'</b> ('+esc(c.curso)+').':'No cargado.'}</p>
+  <input type="file" accept=".aula,.json" onchange="tCargarAula(this)"> <span class="mut">Carga un archivo nuevo cuando cambie el alumnado: se conservan los registros y las fotos.</span>
+  ${c.aulaId?'':`<p><label>Nombre del aula</label> <input value="${esc(c.grupo)}" placeholder="p. ej. 3º A" onchange="T.config.grupo=this.value;tSave()"></p>`}</div>
+  <div class="card"><h2>Seguridad</h2><button class="b2" onclick="tCambiarPw()">🔑 Cambiar contraseña</button>
+  <button class="bd" onclick="if(confirm('Se borrarán los registros de más de un año. ¿Continuar?')){const d=new Date(Date.now()-365*864e5).toISOString().slice(0,10);for(const k in T.registros)T.registros[k]=T.registros[k].filter(r=>r.f>=d);tSave();alert('Hecho')}">Borrar registros de más de un año</button>
+  <button class="bd" onclick="if(confirm('¿Borrar TODOS los datos de esta tablet (alumnado, fotos y registros)? Envía antes los registros a orientación.')&&confirm('¿Seguro? No se puede deshacer.')){localStorage.removeItem('${EMO_STORE}');T=null;TKEY=null;boot()}">Borrar todo (final de curso)</button>
+  <p class="mut">Los datos se guardan cifrados solo en este dispositivo. Se bloquea tras ${LOCK_MIN} minutos sin uso (salvo en modo alumnado).</p>
+  <p><a href="#" onclick="tLock();setModo('orient');return false">Cambiar a modo orientación</a></p></div>`}
+async function tCargarAula(inp){const f=inp.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.app!=='EmociometroAula')throw 0;aplicarAula(o);await tSaveNow();alert('Archivo de aula cargado: '+o.grupo+' ('+o.alumnos.length+' alumnos/as).');tRender()}catch(e){alert('Ese archivo no es un archivo de aula válido.')}}
+async function tCambiarPw(){const a=prompt('Nueva contraseña (mín. 6):');if(!a||a.length<6)return;if(prompt('Repítela:')!==a)return alert('No coinciden');TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(a,TSALT);await tSaveNow();alert('Contraseña cambiada.')}
+
+/* ===================== MODO ORIENTACIÓN: pestaña Emociómetro ===================== */
+function emoDe(id){return (S.emo&&S.emo[id])||[]}
+function vEmo(){const gs=gruposCurso();const g=G(UI.emoG)||gs[0];if(g)UI.emoG=g.id;
+  let h=`<div class="card"><h2>🌈 Emociómetro diario de las aulas</h2>
+  <p class="mut">Cada tutora o tutor lo pasa en su aula al empezar las clases (a diario o cuando decida). Los registros se quedan cifrados en la tablet del aula y os los envía en un archivo que solo puede abrir orientación.</p>
+  <h3>1. Preparar la tablet de cada aula</h3>
+  <p class="mut">Descarga el archivo <b>.aula</b> de cada grupo y entrégalo a su tutor/a (Teams, correo o pendrive). En la tablet: abre la app → «Tutoría: emociómetro diario» → carga el archivo → crea su contraseña.</p>
+  <label class="chk"><input type="checkbox" id="emoFotos">Incluir las fotos del alumnado (si las tienes en la app)</label>
+  <div class="row" style="margin-top:6px">${gs.map(x=>`<button class="b2" onclick="descargarAula('${x.id}')">⬇ ${esc((NIVNOM[x.nivel]||x.nivel)+' '+x.letra)}</button>`).join('')||'<span class="mut">Crea antes los grupos del curso.</span>'}</div>
+  <h3>2. Recibir los registros</h3><label class="b" style="cursor:pointer">⬆ Importar archivos .emociometro<input type="file" class="hidden" multiple accept=".emociometro,.json" onchange="importarEmo(this)"></label>
+  <span class="mut"> Puedes seleccionar varios a la vez. Los registros repetidos no se duplican.</span>
+  <h3>3. Pasarlo tú directamente</h3><p class="mut">Con este dispositivo, para un grupo o un alumno/a concreto (seguimiento individual).</p>
+  <div class="row"><select id="emoGK">${optGrupos(UI.emoG)}</select><button class="b2" onclick="oEmoKiosk($('emoGK').value)">▶ Pasar el emociómetro ahora</button></div></div>`;
+  if(!g)return h;
+  const al=g.alumnos.map(A).filter(Boolean).sort((a,b)=>a.nombre.localeCompare(b.nombre));const all=al.flatMap(a=>emoDe(a.id));const dias=ultimosDias(10,all);
+  const alertas=al.map(a=>({a,x:emoAlertas(emoDe(a.id))})).filter(o=>o.x.length);
+  h+=`<div class="card"><div class="row"><h2 style="margin:0;flex:1">Panel del aula</h2><select onchange="UI.emoG=this.value;render()">${optGrupos(g.id)}</select></div>
+  <p class="mut">${all.length} registros de ${al.filter(a=>emoDe(a.id).length).length} alumnos/as. Último: ${all.length?fmtD(all.map(r=>r.f).sort().pop()):'—'}.</p>
+  ${alertas.length?alertas.map(o=>o.x.map(y=>`<div class="alert ${y.lvl==='h'?'hi':''}"><b><a href="#" onclick="go('ficha',{alumno:'${o.a.id}'});return false">${esc(o.a.nombre)}</a></b> — ${y.txt}</div>`).join('')).join(''):'<div class="ok">Sin alertas en este grupo.</div>'}
+  <h3>Últimos días</h3>${emoTabla(al,emoDe,dias)}</div>`;
+  return h}
+async function descargarAula(gid){const g=G(gid);const {pub}=await emoClaves();const fotos=$('emoFotos')?.checked;
+  const o={app:'EmociometroAula',v:1,centro:S.config.centro,aulaId:g.id,grupo:(NIVNOM[g.nivel]||g.nivel)+' '+g.letra,curso:g.curso,nivel:g.nivel,etapa:etapaDe(g.nivel),pub,
+    alumnos:g.alumnos.map(A).filter(a=>a&&!a.baja).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(a=>({id:a.id,nombre:a.nombre,...(fotos&&a.foto?{foto:a.foto}:{})}))};
+  download(JSON.stringify(o),'aula_'+o.grupo.replace(/\W+/g,'_')+'_'+g.curso.replace('/','-')+'.aula','application/json')}
+async function importarEmo(inp){let tot=0,nuevos=0,sin=[],files=[...inp.files];const res=[];
+  for(const f of files){let o;try{o=await descifrarDeTutoria(JSON.parse(await f.text()))}catch(e){res.push(f.name+': no se ha podido abrir (¿es de otro ordenador de orientación?)');continue}
+    S.emo=S.emo||{};const g=G(o.aulaId);let n=0;
+    for(const [tid,L] of Object.entries(o.registros||{})){let id=A(tid)?tid:null;
+      if(!id){const nm=(o.alumnos.find(a=>a.id===tid)||{}).nombre;id=nm&&(matchName(nm,g?g.alumnos:S.alumnos.map(a=>a.id))||matchName(nm,S.alumnos.map(a=>a.id)));if(!id){sin.push(nm||tid);continue}}
+      const cur=S.emo[id]=S.emo[id]||[];for(const r of L){tot++;const i=cur.findIndex(x=>x.f===r.f);if(i<0){cur.push({...r,src:o.grupo});nuevos++;n++}else if((r.ts||'')>(cur[i].ts||'')){cur[i]={...r,src:o.grupo}}}}
+    res.push(`${o.grupo||f.name}: ${n} registros nuevos`)}
+  await saveNow();render();alert(res.join('\n')+(sin.length?'\n\nNo se reconoce a: '+[...new Set(sin)].join(', '):''))}
+function oEmoKiosk(gid){const g=G(gid);if(!g)return;emoKiosk({alumnos:g.alumnos.map(A).filter(a=>a&&!a.baja).sort((a,b)=>a.nombre.localeCompare(b.nombre)),etapa:etapaDe(g.nivel),cfg:{motivo:true,hablar:true},titulo:'',cartel:(NIVNOM[g.nivel]||g.nivel)+' '+g.letra,subcartel:ETAPAS[etapaDe(g.nivel)]+' · CEIP Alcázar y Serrano · '+g.curso,
+  guardar:(id,r)=>{S.emo=S.emo||{};const L=S.emo[id]=(S.emo[id]||[]).filter(x=>x.f!==r.f);L.push({...r,src:'orientación'});saveNow()},hechos:id=>emoDe(id).some(r=>r.f===today()),
+  salir:async()=>{const pw=prompt('Contraseña de orientación para salir:');if(!pw)return;try{await decryptBlob(JSON.parse(localStorage.getItem(STORE)),pw);eCerrar();render()}catch(e){alert('Contraseña incorrecta')}}})}
+function emoFicha(id){const R=emoDe(id).slice().sort((a,b)=>a.f.localeCompare(b.f));if(!R.length)return '<h3>Emociómetro</h3><p class="mut">Sin registros del emociómetro.</p>';
+  const al=emoAlertas(R);const L=R.slice(-30);const c={};R.slice(-30).forEach(r=>c[r.e]=(c[r.e]||0)+1);
+  return `<h3>Emociómetro (${R.length} registros)</h3>${al.map(x=>`<div class="alert ${x.lvl==='h'?'hi':''}">${x.txt}</div>`).join('')}
+  <div style="display:flex;flex-wrap:wrap;gap:2px;margin:6px 0">${L.map(r=>`<div title="${fmtD(r.f)} · ${esc(EMOS[r.e][1])}${r.i?' · '+EMO_INT[r.i-1][1].toLowerCase():''}${r.m?' · '+esc(MOTN[r.m]?.[2]||''):''}${r.h?' · quiere hablar':''}" style="text-align:center;width:38px;border-radius:6px;padding:2px;background:${val(r.e)>0?'#e6f4ea':val(r.e)<0?'#fde6e6':'#f4f4f0'}"><div style="font-size:20px">${EMOS[r.e][0]}</div><div style="font-size:9px" class="mut">${r.f.slice(8)}/${r.f.slice(5,7)}</div></div>`).join('')}</div>
+  <p class="mut">Últimos 30: ${Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([e,n])=>EMOS[e][0]+' '+n).join(' · ')}</p>`}
+async function fotoAlumno(id,inp){const f=inp.files[0];if(!f)return;try{A(id).foto=await leerFoto(f);save();render()}catch(e){alert('No se ha podido leer la imagen.')}}
+
 /* ================= ACTUALIZACIONES ================= */
-const APP_VERSION='2026.11.30';
+const APP_VERSION='2026.12.07';
 const WEB_URL='https://rosaortegamontoya.github.io/SOCIOGRAMA/';
 const REPO_URL='https://github.com/Rosaortegamontoya/SOCIOGRAMA';
 const ES_WEB=location.protocol==='https:'||location.hostname==='localhost';
