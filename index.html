@@ -95,7 +95,7 @@ svg text{font-family:system-ui,sans-serif}
   <span id="hdrCentro" class="mut" style="color:#d9ecea"></span>
   <span class="sp"></span>
   <span id="hdrCurso" style="font-size:13px"></span>
-  <button class="b2" id="btnLock" onclick="lockNow()" title="Bloquear">🔒 Bloquear</button>
+  <button class="b2" id="btnModo" onclick="elegirModo()" title="Cambiar entre orientación y emociómetro del aula">⇄ Cambiar de modo</button> <button class="b2" id="btnLock" onclick="lockNow()" title="Bloquear">🔒 Bloquear</button>
 </header>
 <nav id="nav" class="noprint hidden"></nav>
 <div class="printhdr">CEIP Alcázar y Serrano · Caudete (Albacete) · Equipo de Orientación y Apoyo · Documento confidencial · <span id="phFecha"></span></div>
@@ -2557,19 +2557,32 @@ async function decryptBlob(blob,pw){
   return {obj:JSON.parse(new TextDecoder().decode(pt)),key,salt};
 }
 let saveT=null;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(S&&KEY)saveNow();if(typeof T!=='undefined'&&T&&TKEY)tSaveNow()}});
 function save(){ANC={};clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
 async function saveNow(){if(!S||!KEY)return;const blob=await encryptObj(S,KEY,SALT);try{localStorage.setItem(STORE,JSON.stringify(blob))}catch(e){alert('No se ha podido guardar en este navegador: '+e.message+'\nExporta una copia de seguridad.')}}
 function emptyState(){return{config:{centro:'CEIP Alcázar y Serrano (Caudete)',curso:cursoActualDefault(),creado:today()},alumnos:[],grupos:[],aplicaciones:[],restricciones:[],recs:{grupo:{},alumno:{},aplic:{},plan:{}},emo:{},ies:{}}}
 
 /* ---------- arranque / bloqueo ---------- */
+/* ---------- acceso sin contraseña (clave interna del dispositivo) ---------- */
+const AUTO_O='sociogramaAutoPw',AUTO_T='emociometroAutoPw',PIDE_O='sociogramaPideClave',PIDE_T='emociometroPideClave';
+function autoPw(k){let p=localStorage.getItem(k);if(!p){p=b64(crypto.getRandomValues(new Uint8Array(24)));localStorage.setItem(k,p)}return p}
+const sinClave=k=>!!localStorage.getItem(k);
+function noPideClave(){return T?sinClave(AUTO_T):sinClave(AUTO_O)}
+async function salidaAdulto(storeKey,autoKey){if(sinClave(autoKey))return confirm('¿Salir del modo alumnado? (solo el adulto)');
+  const pw=prompt('Contraseña para salir:');if(!pw)return false;try{await decryptBlob(JSON.parse(localStorage.getItem(storeKey)),pw);return true}catch(e){alert('Contraseña incorrecta');return false}}
+function elegirModo(){try{if(S)saveNow();if(T)tSaveNow()}catch(e){}S=null;KEY=null;T=null;TKEY=null;if(typeof EK!=='undefined'&&EK)eCerrar();$('btnLock').classList.add('hidden');pantallaInicio()}
 function boot(){if($('logoHdr'))$('logoHdr').src=LOGO;if(!window.crypto||!crypto.subtle)return bootOrient();
-  const hasO=localStorage.getItem(STORE),hasT=localStorage.getItem(EMO_STORE);const modo=localStorage.getItem(MODO_KEY)||(hasO?'orient':hasT?'tutor':null);
-  $('hdrCentro').textContent='';$('hdrCurso').textContent='';
+  const q=new URLSearchParams(location.search).get('modo');if(q)localStorage.setItem(MODO_KEY,/tutor/i.test(q)?'tutor':'orient');
+  const hasO=localStorage.getItem(STORE),hasT=localStorage.getItem(EMO_STORE);const modo=localStorage.getItem(MODO_KEY)||(hasO&&!hasT?'orient':hasT&&!hasO?'tutor':null);
+  $('hdrCentro').textContent='';$('hdrCurso').textContent='';$('btnLock').classList.add('hidden');
   if(!modo)return pantallaInicio();if(modo==='tutor')return bootTutor();return bootOrient()}
-function bootOrient(){
+async function bootOrient(){
   if(!window.crypto||!crypto.subtle){$('main').innerHTML='<div class="card lock"><h2>Navegador no compatible</h2><p>Abre este archivo con Chrome, Edge o Firefox actualizados.</p></div>';return}
+  localStorage.setItem(MODO_KEY,'orient');
   const blob=localStorage.getItem(STORE);
   $('nav').classList.add('hidden');
+  if(!blob&&!localStorage.getItem(PIDE_O)){SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(autoPw(AUTO_O),SALT);S=emptyState();await saveNow();return start()}
+  if(blob&&sinClave(AUTO_O)){try{const b=JSON.parse(blob);const r=await decryptBlob(b,localStorage.getItem(AUTO_O));S=migrate(r.obj);KEY=r.key;SALT=ub64(b.salt);return start()}catch(e){}}
   if(!blob){
     $('main').innerHTML=`<div class="card lock"><div style="text-align:center"><img src="${LOGO}" alt="Logotipo" style="width:96px;height:96px;border-radius:22px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Sociograma · CEIP Alcázar y Serrano</h1></div><h2>Primera puesta en marcha</h2>
     <p class="mut">Crea la contraseña de orientación. Cifra todos los datos (AES-256). <b>Si la olvidas, los datos no se pueden recuperar.</b> Apúntala en un lugar seguro.</p>
@@ -2579,25 +2592,26 @@ function bootOrient(){
     <p class="mut">¿Tienes ya una copia (.sociograma)? <input type="file" id="fimp0" accept=".sociograma,.json" onchange="importFirst(this)"></p><p class="mut" style="text-align:center"><a href="#" onclick="setModo('tutor');return false">¿Eres tutor/a? Usar el emociómetro del aula</a></p></div>`;
   }else{
     $('main').innerHTML=`<div class="card lock"><div style="text-align:center"><img src="${LOGO}" alt="Logotipo" style="width:96px;height:96px;border-radius:22px"></div><h1 style="color:var(--acc);font-size:20px;margin:6px 0 4px;text-align:center">Sociograma · CEIP Alcázar y Serrano</h1><p class="mut" style="margin-top:0">Caudete · Orientación educativa · Sociograma y clima socioemocional</p><h2>🔒 Datos protegidos</h2><label>Contraseña de orientación</label>
-    <input type="password" id="pw" style="width:100%" onkeydown="if(event.key==='Enter')unlock()"><p><button class="b" onclick="unlock()">Entrar</button> <span id="lmsg" class="mut"></span></p><p class="mut" style="text-align:center"><a href="#" onclick="setModo('tutor');return false">Usar en modo tutoría (emociómetro del aula)</a></p></div>`;
+    <input type="password" id="pw" style="width:100%" onkeydown="if(event.key==='Enter')unlock()"><p><button class="b" onclick="unlock()">Entrar</button> <span id="lmsg" class="mut"></span></p>${localStorage.getItem(PIDE_O)?'':'<p class="mut">Escribe tu contraseña <b>por última vez</b>: a partir de ahora la app se abrirá sin pedirla en este dispositivo.</p>'}<p class="mut" style="text-align:center"><a href="#" onclick="setModo('tutor');return false">Usar en modo tutoría (emociómetro del aula)</a></p></div>`;
     setTimeout(()=>$('pw')?.focus(),50);
   }
 }
 async function crear(){const a=$('pw1').value,b=$('pw2').value;if(a.length<8)return alert('Mínimo 8 caracteres');if(a!==b)return alert('No coinciden');
   SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(a,SALT);S=emptyState();await saveNow();start()}
 async function unlock(){const pw=$('pw').value;$('lmsg').textContent='Comprobando…';
-  try{const r=await decryptBlob(JSON.parse(localStorage.getItem(STORE)),pw);S=migrate(r.obj);KEY=r.key;SALT=ub64(JSON.parse(localStorage.getItem(STORE)).salt);start()}
+  try{const r=await decryptBlob(JSON.parse(localStorage.getItem(STORE)),pw);S=migrate(r.obj);KEY=r.key;SALT=ub64(JSON.parse(localStorage.getItem(STORE)).salt);
+    if(!localStorage.getItem(PIDE_O)){SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(autoPw(AUTO_O),SALT);await saveNow()}start()}
   catch(e){$('lmsg').textContent='Contraseña incorrecta'}}
 async function importFirst(inp){const f=inp.files[0];if(!f)return;const blob=JSON.parse(await f.text());const pw=prompt('Contraseña de esa copia:');if(!pw)return;
   try{const r=await decryptBlob(blob,pw);S=migrate(r.obj);KEY=r.key;SALT=ub64(blob.salt);await saveNow();start()}catch(e){alert('No se ha podido abrir: contraseña incorrecta o archivo dañado')}}
 function migrate(o){const e=emptyState();if(o.config&&!/Alc[aá]zar y Serrano/i.test(o.config.centro||''))o.config.centro=e.config.centro;if(!o.recs)o.recs={};if(!o.recs.plan)o.recs.plan={};for(const k in e)if(o[k]===undefined)o[k]=e[k];for(const k in e.recs)if(!o.recs[k])o.recs[k]={};return o}
 function lockNow(){if(T)return tLock();if(!S)return;saveNow();S=null;KEY=null;closeKiosk(true);boot()}
-setInterval(()=>{if((S||T)&&$('kiosk').classList.contains('hidden')&&Date.now()-lastAct>LOCK_MIN*60000)lockNow()},30000);
+setInterval(()=>{if((S||T)&&!noPideClave()&&$('kiosk').classList.contains('hidden')&&Date.now()-lastAct>LOCK_MIN*60000)lockNow()},30000);
 ['click','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>lastAct=Date.now(),true));
 
 /* ---------- navegación ---------- */
 const TABS=[['inicio','🏠 Inicio'],['alumnado','👧 Alumnado y grupos'],['aplic','📝 Recogida de datos'],['analisis','🕸️ Análisis del aula'],['ficha','🧾 Ficha alumno/a'],['emo','🌈 Emociómetro'],['agrup','🔀 Agrupamientos'],['ies','🎓 Transición IES'],['ajustes','💾 Copias y ajustes']];
-function start(){$('nav').classList.remove('hidden');render()}
+function start(){$('nav').classList.remove('hidden');$('btnLock').classList.toggle('hidden',sinClave(AUTO_O));render()}
 function go(t,extra){TAB=t;if(extra)Object.assign(UI,extra);render();scrollTo(0,0)}
 const UI={grupo:null,aplic:null,crit:'todos',alumno:null,showNeg:false,tutor:false,agr:null};
 function render(){
@@ -2620,7 +2634,8 @@ function vInicio(){
   for(const ap of apps){const an=analyze(ap,'todos');for(const id of ap.lista){for(const al of alertasAlumno(id,an,ap))if(al.lvl!=='m')alertas.push({...al,id,ap})}}
   alertas.sort((a,b)=>'xhm'.indexOf(a.lvl)-'xhm'.indexOf(b.lvl));
   const emoAl=S.alumnos.filter(a=>!a.baja).map(a=>({a,x:emoAlertas(emoDe(a.id)).filter(y=>y.lvl==='h')})).filter(o=>o.x.length);
-  return `${emoAl.length?`<div class="card" style="border-color:var(--bad)"><h2>🌈 Emociómetro: alumnado que necesita atención (${emoAl.length})</h2>${emoAl.map(o=>`<div class="alert hi"><b><a href="#" onclick="go('ficha',{alumno:'${o.a.id}'});return false">${esc(o.a.nombre)}</a></b> · ${esc(gName(grupoActual(o.a.id)))} — ${o.x.map(y=>y.txt).join(' ')}</div>`).join('')}</div>`:''}
+  const vacio=!S.alumnos.length?`<div class="card" style="border-color:var(--acc)"><h2>👋 ¿Tienes ya datos en otro dispositivo?</h2><p>Importa tu copia <b>.sociograma</b> para recuperar grupos, alumnado y respuestas.</p><label class="b" style="cursor:pointer">⬆ Importar copia<input type="file" class="hidden" accept=".sociograma,.json" onchange="importar(this,'merge')"></label> <span class="mut">Si empiezas de cero, ve a «Alumnado y grupos».</span></div>`:'';
+  return `${vacio}${emoAl.length?`<div class="card" style="border-color:var(--bad)"><h2>🌈 Emociómetro: alumnado que necesita atención (${emoAl.length})</h2>${emoAl.map(o=>`<div class="alert hi"><b><a href="#" onclick="go('ficha',{alumno:'${o.a.id}'});return false">${esc(o.a.nombre)}</a></b> · ${esc(gName(grupoActual(o.a.id)))} — ${o.x.map(y=>y.txt).join(' ')}</div>`).join('')}</div>`:''}
   <div class="card"><h2>Panel del curso ${esc(S.config.curso)}</h2>
   <div class="kpi"><span class="mut">Alumnado</span><b>${S.alumnos.filter(a=>!a.baja).length}</b></div>
   <div class="kpi"><span class="mut">Grupos este curso</span><b>${gs.length}</b></div>
@@ -3128,8 +3143,7 @@ function formsImport(){const bloque=FORMS.apid==='*';const ap0=bloque?null:AP(FO
 let K=null;
 function openKiosk(apid,solo){closeModal();K={ap:AP(apid),stu:null,i:0,r:{},solo:solo||null};document.body.style.overflow='hidden';$('kiosk').classList.remove('hidden');solo?kConfirm(solo):kList()}
 function closeKiosk(force){$('kiosk').classList.add('hidden');document.body.style.overflow='';K=null;if(!force)render()}
-async function kExit(){const pw=prompt('Contraseña de orientación para salir:');if(!pw)return;
-  try{await decryptBlob(JSON.parse(localStorage.getItem(STORE)),pw);closeKiosk()}catch(e){alert('Contraseña incorrecta')}}
+async function kExit(){if(await salidaAdulto(STORE,AUTO_O))closeKiosk()}
 const avCol=s=>['#2f6f73','#8e5ea2','#c46a2b','#3c7dc4','#5b8c3a','#b5485d','#6b6b9e','#a07b1f'][[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%8];
 const ini=s=>{const p=s.includes(',')?s.split(',')[1].trim():s;return p.slice(0,1).toUpperCase()};
 const corto=s=>s.includes(',')?s.split(',')[1].trim()+' '+s.split(',')[0].trim().split(' ')[0]:s;
@@ -3573,7 +3587,7 @@ function vIES(){
 /* ================= COPIAS Y AJUSTES ================= */
 function vAjustes(){const cursos=[...new Set(S.grupos.map(g=>g.curso).concat([S.config.curso,cursoSig(S.config.curso)]))].sort();
   return `<div class="card"><h2>Copia de seguridad cifrada</h2>
-  <p>Exporta un archivo <b>.sociograma</b> cifrado con tu contraseña. Puedes guardarlo en el canal de Teams del Equipo de Orientación (EOA/PSC): sin la contraseña nadie puede leerlo. Comparte la contraseña solo en persona o por teléfono, nunca en el mismo canal.</p>
+  <p>Exporta un archivo <b>.sociograma</b> cifrado con la contraseña que elijas para esa copia. Puedes guardarlo en el canal de Teams del Equipo de Orientación (EOA/PSC): sin la contraseña nadie puede leerlo. Comparte la contraseña solo en persona o por teléfono, nunca en el mismo canal.</p>
   <div class="row"><button class="b" onclick="exportar()">⬇ Exportar copia cifrada</button>
   <label class="b2" style="cursor:pointer">⬆ Importar y FUSIONAR (tablets, compañeras)<input type="file" class="hidden" accept=".sociograma,.json" onchange="importar(this,'merge')"></label>
   <label class="bd" style="cursor:pointer">Importar y REEMPLAZAR todo<input type="file" class="hidden" accept=".sociograma,.json" onchange="importar(this,'replace')"></label></div>
@@ -3588,7 +3602,8 @@ function vAjustes(){const cursos=[...new Set(S.grupos.map(g=>g.curso).concat([S.
   <button class="b2" onclick="buscarActualizacion(true)">🔄 Buscar actualizaciones</button></div>
   <div class="card"><h2>Ajustes</h2><label>Centro</label><br><input value="${esc(S.config.centro)}" style="width:100%;max-width:460px" onchange="S.config.centro=this.value;save();render()"><br><br>
   <label>Curso de trabajo</label><br><select onchange="S.config.curso=this.value;save();render()">${cursos.map(c=>`<option ${c===S.config.curso?'selected':''}>${c}</option>`).join('')}</select><br><br>
-  <button class="b2" onclick="cambiarPw()">🔑 Cambiar contraseña</button></div>
+  <h3>Contraseña de acceso</h3>${sinClave(AUTO_O)?`<p>La app se abre <b>sin contraseña</b> en este dispositivo (los datos siguen cifrados dentro del navegador). Úsalo solo en un ordenador personal o de orientación.</p><button class="b2" onclick="activarClave()">🔒 Pedir contraseña al abrir</button>`
+  :`<p>La app pide contraseña al abrirse.</p><button class="b2" onclick="cambiarPw()">🔑 Cambiar contraseña</button> <button class="b2" onclick="quitarClave()">Quitar la contraseña</button>`}</div>
   <div class="card"><h2>Protección de datos (resumen)</h2><ul class="mut" style="color:var(--ink)">
   <li>Los datos se guardan <b>solo en este navegador</b>, cifrados (AES-256-GCM, clave derivada con PBKDF2). La app no se conecta a internet.</li>
   <li>Se bloquea sola tras ${LOCK_MIN} minutos sin uso. Usa un perfil de navegador propio y no en ordenadores compartidos.</li>
@@ -3621,7 +3636,8 @@ function exportBloque(){const cur=$('exCurso').value,sp=$('exSP').checked;const 
   const xml=`<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="h"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#2F6F73" ss:Pattern="Solid"/></Style><Style ss:ID="Default"><Alignment ss:Vertical="Top" ss:WrapText="1"/></Style></Styles>`+
     sh.map(([n,rows])=>`<Worksheet ss:Name="${n}"><Table>${rows[0].map(()=>'<Column ss:Width="120"/>').join('')}${rows.map((r,i)=>`<Row${i?'':' ss:StyleID="h"'}>${r.map(cell).join('')}</Row>`).join('')}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane></WorksheetOptions></Worksheet>`).join('')+`</Workbook>`;
   download(xml,'sociograma_bloque_'+(cur||'todo').replace('/','-')+'_'+today()+'.xls','application/vnd.ms-excel')}
-async function exportar(){await saveNow();download(localStorage.getItem(STORE),'sociograma_'+S.config.centro.replace(/\W+/g,'_').slice(0,30)+'_'+today()+'.sociograma','application/json')}
+async function exportar(){await saveNow();const pw=prompt('Pon una contraseña para proteger esta copia (mín. 4 caracteres).\nLa necesitarás para abrirla en otro ordenador:');if(!pw)return;if(pw.length<4)return alert('Mínimo 4 caracteres');if(prompt('Repite la contraseña de la copia:')!==pw)return alert('No coinciden');
+  const salt=crypto.getRandomValues(new Uint8Array(16));const blob=await encryptObj(S,await deriveKey(pw,salt),salt);download(JSON.stringify(blob),'sociograma_'+S.config.centro.replace(/\W+/g,'_').slice(0,30)+'_'+today()+'.sociograma','application/json')}
 async function importar(inp,mode){const f=inp.files[0];if(!f)return;let blob;try{blob=JSON.parse(await f.text())}catch(e){return alert('Archivo no válido')}
   const pw=prompt('Contraseña de esa copia:');if(!pw)return;let o;try{o=migrate((await decryptBlob(blob,pw)).obj)}catch(e){return alert('Contraseña incorrecta o archivo dañado')}
   if(mode==='replace'){if(!confirm('Se sustituirán TODOS los datos actuales. ¿Seguro?'))return;const cur=S.config.curso;S=o;}
@@ -3632,6 +3648,10 @@ async function importar(inp,mode){const f=inp.files[0];if(!f)return;let blob;try
     for(const r of o.restricciones)if(!S.restricciones.some(x=>x.a===r.a&&x.b===r.b&&x.tipo===r.tipo))S.restricciones.push(r);
     for(const t of ['grupo','alumno','aplic'])for(const [k,v] of Object.entries(o.recs[t]||{}))if(!S.recs[t][k])S.recs[t][k]=v}
   await saveNow();render();alert('Importación completada.')}
+async function activarClave(){const a=prompt('Nueva contraseña (mín. 8):');if(!a||a.length<8)return;if(prompt('Repítela:')!==a)return alert('No coinciden');
+  localStorage.setItem(PIDE_O,'1');localStorage.removeItem(AUTO_O);SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(a,SALT);await saveNow();$('btnLock').classList.remove('hidden');alert('Hecho: a partir de ahora se pedirá la contraseña.');render()}
+async function quitarClave(){if(!confirm('¿Quitar la contraseña? Cualquiera que use este dispositivo podrá abrir los datos.'))return;
+  localStorage.removeItem(PIDE_O);SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(autoPw(AUTO_O),SALT);await saveNow();$('btnLock').classList.add('hidden');render()}
 async function cambiarPw(){const a=prompt('Nueva contraseña (mín. 8):');if(!a||a.length<8)return;if(prompt('Repítela:')!==a)return alert('No coinciden');
   SALT=crypto.getRandomValues(new Uint8Array(16));KEY=await deriveKey(a,SALT);await saveNow();alert('Contraseña cambiada. Las copias exportadas antes siguen con la contraseña antigua.')}
 
@@ -3727,7 +3747,7 @@ function eFin(){const r={f:today(),e:EK.r.e,ts:new Date().toISOString()};if(EK.r
 /* ===================== MODO TUTORÍA ===================== */
 let T=null,TKEY=null,TSALT=null,TTAB='hoy';
 const tAl=id=>T.alumnos.find(a=>a.id===id);
-function setModo(m){localStorage.setItem(MODO_KEY,m);S=null;KEY=null;T=null;TKEY=null;boot()}
+function setModo(m){localStorage.setItem(MODO_KEY,m);$('btnLock').classList.add('hidden');S=null;KEY=null;T=null;TKEY=null;boot()}
 function pantallaInicio(){$('nav').classList.add('hidden');
   $('main').innerHTML=`<div class="card lock" style="max-width:560px"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:96px;height:96px;border-radius:22px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Sociograma · CEIP Alcázar y Serrano</h1></div>
   <h2>¿Quién va a usar este dispositivo?</h2>
@@ -3735,34 +3755,33 @@ function pantallaInicio(){$('nav').classList.add('hidden');
   <p class="mut">Para la tablet o el ordenador del aula. El alumnado marca cada día cómo se siente y la tutora o el tutor ve el resumen y las alertas.</p>
   <p><button class="b2" style="width:100%;padding:14px;font-size:16px" onclick="setModo('orient')">🧭 Orientación: sociograma completo</button></p>
   <p class="mut">Para el ordenador de orientación: sociogramas, agrupamientos, transición al IES y recepción del emociómetro de todas las aulas.</p></div>`}
-function bootTutor(){$('nav').classList.add('hidden');const blob=localStorage.getItem(EMO_STORE);
+async function bootTutor(){$('nav').classList.add('hidden');localStorage.setItem(MODO_KEY,'tutor');const blob=localStorage.getItem(EMO_STORE);
+  if(blob&&sinClave(AUTO_T)){try{const b=JSON.parse(blob);const r=await decryptBlob(b,localStorage.getItem(AUTO_T));T=r.obj;TKEY=r.key;TSALT=ub64(b.salt);TTAB='hoy';tRender();tAvisos();return}catch(e){}}
   const cambiar=`<p class="mut" style="text-align:center"><a href="#" onclick="setModo('orient');return false">Usar en modo orientación</a></p>`;
   if(!blob){$('main').innerHTML=`<div class="card lock" style="max-width:560px"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:80px;height:80px;border-radius:18px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Emociómetro del aula</h1><p class="mut">CEIP Alcázar y Serrano</p></div>
     <h2>Puesta en marcha (tutoría)</h2>
     <p><b>1.</b> Carga el <b>archivo de tu aula</b> (.aula) que te ha dado orientación: trae la lista de tu alumnado y la clave para enviarle los registros de forma segura.<br><input type="file" id="tAula" accept=".aula,.json"></p>
     <p class="mut">¿No lo tienes todavía? Puedes empezar escribiendo la lista a mano y cargar el archivo más adelante (en Ajustes).</p>
-    <p><b>2.</b> Crea tu contraseña de tutoría (mín. 6 caracteres). Sirve para ver los datos y para salir del modo alumnado.<br>
-    <input type="password" id="tpw1" placeholder="Contraseña" style="width:100%;margin:4px 0"><input type="password" id="tpw2" placeholder="Repite la contraseña" style="width:100%"></p>
-    <p><button class="b" onclick="tCrear()">Empezar</button></p>${cambiar}</div>`;return}
+    <p><button class="b" onclick="tCrear()">Empezar</button></p><p class="mut">No hace falta contraseña. Si la tablet la usan otras personas, puedes activarla después en Ajustes.</p>${cambiar}</div>`;return}
   $('main').innerHTML=`<div class="card lock"><div style="text-align:center"><img src="${LOGO}" alt="" style="width:80px;height:80px;border-radius:18px"><h1 style="color:var(--acc);font-size:20px;margin:6px 0">Emociómetro del aula</h1><p class="mut">${esc(JSON.parse(blob).etiqueta||'CEIP Alcázar y Serrano')}</p></div>
-  <label>Contraseña de tutoría</label><input type="password" id="tpw" style="width:100%" onkeydown="if(event.key==='Enter')tUnlock()"><p><button class="b" onclick="tUnlock()">Entrar</button> <span id="tmsg" class="mut"></span></p>${cambiar}</div>`;setTimeout(()=>$('tpw')?.focus(),50)}
+  <label>Contraseña de tutoría</label><input type="password" id="tpw" style="width:100%" onkeydown="if(event.key==='Enter')tUnlock()"><p><button class="b" onclick="tUnlock()">Entrar</button> <span id="tmsg" class="mut"></span></p>${localStorage.getItem(PIDE_T)?'':'<p class="mut">Escribe la contraseña <b>por última vez</b>: después la tablet se abrirá sin pedirla.</p>'}${cambiar}</div>`;setTimeout(()=>$('tpw')?.focus(),50)}
 function tVacio(){return {config:{grupo:'',curso:cursoActualDefault(),etapa:'C2',nivel:'',frecuencia:'diaria',dias:[1,2,3,4,5],motivo:true,hablar:true,pub:null,aulaId:null},alumnos:[],registros:{},envios:[]}}
 function aplicarAula(o){const c=T.config;Object.assign(c,{grupo:o.grupo,curso:o.curso,etapa:o.etapa,nivel:o.nivel,pub:o.pub,aulaId:o.aulaId,centro:o.centro});
   for(const a of o.alumnos){let x=T.alumnos.find(y=>y.id===a.id)||T.alumnos.find(y=>norm(y.nombre)===norm(a.nombre));
     if(x){const old=x.id;x.id=a.id;x.nombre=a.nombre;if(a.foto&&!x.foto)x.foto=a.foto;if(old!==a.id&&T.registros[old]){T.registros[a.id]=(T.registros[a.id]||[]).concat(T.registros[old]);delete T.registros[old]}}
     else T.alumnos.push({id:a.id,nombre:a.nombre,foto:a.foto||null})}}
-async function tCrear(){const a=$('tpw1').value,b=$('tpw2').value;if(a.length<6)return alert('Mínimo 6 caracteres');if(a!==b)return alert('Las contraseñas no coinciden');
+async function tCrear(){const a=autoPw(AUTO_T);
   T=tVacio();const f=$('tAula').files[0];if(f){try{const o=JSON.parse(await f.text());if(o.app!=='EmociometroAula')throw 0;aplicarAula(o)}catch(e){return alert('Ese archivo no es un archivo de aula válido.')}}
   TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(a,TSALT);await tSaveNow();TTAB=T.alumnos.length?'hoy':'alumnado';tRender()}
 async function tUnlock(){const pw=$('tpw').value;$('tmsg').textContent='Comprobando…';const blob=JSON.parse(localStorage.getItem(EMO_STORE));
-  try{const r=await decryptBlob(blob,pw);T=r.obj;TKEY=r.key;TSALT=ub64(blob.salt);TTAB='hoy';tRender();tAvisos()}catch(e){$('tmsg').textContent='Contraseña incorrecta'}}
+  try{const r=await decryptBlob(blob,pw);T=r.obj;TKEY=r.key;TSALT=ub64(blob.salt);if(!localStorage.getItem(PIDE_T)){TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(autoPw(AUTO_T),TSALT);await tSaveNow()}TTAB='hoy';tRender();tAvisos()}catch(e){$('tmsg').textContent='Contraseña incorrecta'}}
 let tSaveT=null;function tSave(){clearTimeout(tSaveT);tSaveT=setTimeout(tSaveNow,250)}
-async function tSaveNow(){if(!T||!TKEY)return;const blob=await encryptObj(T,TKEY,TSALT);blob.etiqueta=T.config.grupo?('Aula '+T.config.grupo):'';
+async function tSaveNow(){if(!T||!TKEY)return;const t=T;const blob=await encryptObj(t,TKEY,TSALT);blob.etiqueta=t.config.grupo?('Aula '+t.config.grupo):'';
   try{localStorage.setItem(EMO_STORE,JSON.stringify(blob))}catch(e){alert('No se ha podido guardar: '+e.message+'\nQuita algunas fotos o envía y limpia registros antiguos.')}}
 function tLock(){if(!T)return;tSaveNow();T=null;TKEY=null;if(EK)eCerrar();boot()}
 function tocaHoy(){const c=T.config,d=new Date().getDay();if(d===0||d===6)return false;if(c.frecuencia==='diaria')return true;if(c.frecuencia==='dias')return (c.dias||[]).includes(d);return false}
 const TTABS=[['hoy','🌈 Hoy'],['semana','📅 Semana'],['alumnado','👧 Alumnado y fotos'],['enviar','📤 Enviar a orientación'],['ajustes','⚙️ Ajustes']];
-function tRender(){$('nav').classList.remove('hidden');$('hdrCentro').textContent='Emociómetro · '+(T.config.grupo||'mi aula');$('hdrCurso').textContent=T.config.curso||'';
+function tRender(){$('nav').classList.remove('hidden');$('btnLock').classList.toggle('hidden',sinClave(AUTO_T));$('hdrCentro').textContent='Emociómetro · '+(T.config.grupo||'mi aula');$('hdrCurso').textContent=T.config.curso||'';
   $('nav').innerHTML=TTABS.map(([k,t])=>`<button class="${k===TTAB?'on':''}" onclick="TTAB='${k}';tRender()">${t}</button>`).join('');
   $('main').innerHTML=({hoy:tHoy,semana:tSemana,alumnado:tAlumnado,enviar:tEnviar,ajustes:tAjustes})[TTAB]()}
 function tRegs(id){return T.registros[id]||[]}
@@ -3771,7 +3790,7 @@ function tAvisos(){if(!T)return;const al=T.alumnos.map(a=>({a,x:emoAlertas(tRegs
   modal(`<h2>⚠️ Aviso: alumnado que necesita atención</h2><p class="mut">Emociones negativas varios días seguidos, muy frecuentes en el último mes o petición de hablar.</p>${al.map(o=>`<div class="alert hi">${avatar(o.a,34)} <b>${esc(o.a.nombre)}</b><br>${o.x.map(y=>y.txt).join('<br>')}</div>`).join('')}
   <p class="mut">Sugerencia: habla hoy con él o ella en un momento tranquilo y, si se mantiene, coméntalo con orientación (también le llega en el próximo envío).</p><button class="b" onclick="closeModal()">Entendido</button>`)}
 function tEmpezar(){emoKiosk({alumnos:T.alumnos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)),etapa:T.config.etapa,cfg:T.config,titulo:'',cartel:T.config.grupo||'Mi aula',subcartel:(ETAPAS[T.config.etapa]||'')+' · CEIP Alcázar y Serrano · '+(T.config.curso||''),
-  guardar:tGuardarReg,hechos:id=>tRegs(id).some(r=>r.f===today()),salir:async()=>{const pw=prompt('Contraseña de tutoría para salir:');if(!pw)return;try{await decryptBlob(JSON.parse(localStorage.getItem(EMO_STORE)),pw);eCerrar();tRender();tAvisos()}catch(e){alert('Contraseña incorrecta')}}})}
+  guardar:tGuardarReg,hechos:id=>tRegs(id).some(r=>r.f===today()),salir:async()=>{if(await salidaAdulto(EMO_STORE,AUTO_T)){eCerrar();tRender();tAvisos()}}})}
 function tHoy(){if(!T.alumnos.length)return `<div class="card"><h2>Primero, tu alumnado</h2><p>Añade la lista de tu clase en <a href="#" onclick="TTAB='alumnado';tRender();return false">Alumnado y fotos</a> o carga el archivo de aula en Ajustes.</p></div>`;
   const hechos=T.alumnos.filter(a=>tRegs(a.id).some(r=>r.f===today()));const al=T.alumnos.map(a=>({a,al:emoAlertas(tRegs(a.id))})).filter(x=>x.al.length);
   const ult=T.envios[T.envios.length-1];const diasEnv=ult?Math.floor((Date.now()-new Date(ult.fecha))/864e5):null;
@@ -3829,12 +3848,15 @@ function tAjustes(){const c=T.config;
   <div class="card"><h2>Archivo de aula de orientación</h2><p>${c.aulaId?'✅ Cargado: aula <b>'+esc(c.grupo)+'</b> ('+esc(c.curso)+').':'No cargado.'}</p>
   <input type="file" accept=".aula,.json" onchange="tCargarAula(this)"> <span class="mut">Carga un archivo nuevo cuando cambie el alumnado: se conservan los registros y las fotos.</span>
   ${c.aulaId?'':`<p><label>Nombre del aula</label> <input value="${esc(c.grupo)}" placeholder="p. ej. 3º A" onchange="T.config.grupo=this.value;tSave()"></p>`}</div>
-  <div class="card"><h2>Seguridad</h2><button class="b2" onclick="tCambiarPw()">🔑 Cambiar contraseña</button>
+  <div class="card"><h2>Seguridad</h2>${sinClave(AUTO_T)?'<p>La tablet se abre <b>sin contraseña</b>.</p><button class="b2" onclick="tActivarClave()">🔒 Pedir contraseña al abrir</button>':'<button class="b2" onclick="tCambiarPw()">🔑 Cambiar contraseña</button> <button class="b2" onclick="tQuitarClave()">Quitar la contraseña</button>'}
   <button class="bd" onclick="if(confirm('Se borrarán los registros de más de un año. ¿Continuar?')){const d=new Date(Date.now()-365*864e5).toISOString().slice(0,10);for(const k in T.registros)T.registros[k]=T.registros[k].filter(r=>r.f>=d);tSave();alert('Hecho')}">Borrar registros de más de un año</button>
   <button class="bd" onclick="if(confirm('¿Borrar TODOS los datos de esta tablet (alumnado, fotos y registros)? Envía antes los registros a orientación.')&&confirm('¿Seguro? No se puede deshacer.')){localStorage.removeItem('${EMO_STORE}');T=null;TKEY=null;boot()}">Borrar todo (final de curso)</button>
-  <p class="mut">Los datos se guardan cifrados solo en este dispositivo. Se bloquea tras ${LOCK_MIN} minutos sin uso (salvo en modo alumnado).</p>
+  <p class="mut">Los datos se guardan cifrados solo en este dispositivo. ${sinClave(AUTO_T)?'':'Se bloquea tras '+LOCK_MIN+' minutos sin uso (salvo en modo alumnado).'}</p>
   <p><a href="#" onclick="tLock();setModo('orient');return false">Cambiar a modo orientación</a></p></div>`}
 async function tCargarAula(inp){const f=inp.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.app!=='EmociometroAula')throw 0;aplicarAula(o);await tSaveNow();alert('Archivo de aula cargado: '+o.grupo+' ('+o.alumnos.length+' alumnos/as).');tRender()}catch(e){alert('Ese archivo no es un archivo de aula válido.')}}
+async function tActivarClave(){const a=prompt('Nueva contraseña (mín. 6):');if(!a||a.length<6)return;if(prompt('Repítela:')!==a)return alert('No coinciden');
+  localStorage.setItem(PIDE_T,'1');localStorage.removeItem(AUTO_T);TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(a,TSALT);await tSaveNow();alert('Hecho: se pedirá la contraseña.');tRender()}
+async function tQuitarClave(){if(!confirm('¿Quitar la contraseña de la tablet?'))return;localStorage.removeItem(PIDE_T);TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(autoPw(AUTO_T),TSALT);await tSaveNow();tRender()}
 async function tCambiarPw(){const a=prompt('Nueva contraseña (mín. 6):');if(!a||a.length<6)return;if(prompt('Repítela:')!==a)return alert('No coinciden');TSALT=crypto.getRandomValues(new Uint8Array(16));TKEY=await deriveKey(a,TSALT);await tSaveNow();alert('Contraseña cambiada.')}
 
 /* ===================== MODO ORIENTACIÓN: pestaña Emociómetro ===================== */
@@ -3872,7 +3894,7 @@ async function importarEmo(inp){let tot=0,nuevos=0,sin=[],files=[...inp.files];c
   await saveNow();render();alert(res.join('\n')+(sin.length?'\n\nNo se reconoce a: '+[...new Set(sin)].join(', '):''))}
 function oEmoKiosk(gid){const g=G(gid);if(!g)return;emoKiosk({alumnos:g.alumnos.map(A).filter(a=>a&&!a.baja).sort((a,b)=>a.nombre.localeCompare(b.nombre)),etapa:etapaDe(g.nivel),cfg:{motivo:true,hablar:true},titulo:'',cartel:(NIVNOM[g.nivel]||g.nivel)+' '+g.letra,subcartel:ETAPAS[etapaDe(g.nivel)]+' · CEIP Alcázar y Serrano · '+g.curso,
   guardar:(id,r)=>{S.emo=S.emo||{};const L=S.emo[id]=(S.emo[id]||[]).filter(x=>x.f!==r.f);L.push({...r,src:'orientación'});saveNow()},hechos:id=>emoDe(id).some(r=>r.f===today()),
-  salir:async()=>{const pw=prompt('Contraseña de orientación para salir:');if(!pw)return;try{await decryptBlob(JSON.parse(localStorage.getItem(STORE)),pw);eCerrar();render()}catch(e){alert('Contraseña incorrecta')}}})}
+  salir:async()=>{if(await salidaAdulto(STORE,AUTO_O)){eCerrar();render()}}})}
 function emoFicha(id){const R=emoDe(id).slice().sort((a,b)=>a.f.localeCompare(b.f));if(!R.length)return '<h3>Emociómetro</h3><p class="mut">Sin registros del emociómetro.</p>';
   const al=emoAlertas(R);const L=R.slice(-30);const c={};R.slice(-30).forEach(r=>c[r.e]=(c[r.e]||0)+1);
   return `<h3>Emociómetro (${R.length} registros)</h3>${al.map(x=>`<div class="alert ${x.lvl==='h'?'hi':''}">${x.txt}</div>`).join('')}
@@ -3881,7 +3903,7 @@ function emoFicha(id){const R=emoDe(id).slice().sort((a,b)=>a.f.localeCompare(b.
 async function fotoAlumno(id,inp){const f=inp.files[0];if(!f)return;try{A(id).foto=await leerFoto(f);save();render()}catch(e){alert('No se ha podido leer la imagen.')}}
 
 /* ================= ACTUALIZACIONES ================= */
-const APP_VERSION='2026.12.07';
+const APP_VERSION='2026.12.15';
 const WEB_URL='https://rosaortegamontoya.github.io/SOCIOGRAMA/';
 const REPO_URL='https://github.com/Rosaortegamontoya/SOCIOGRAMA';
 const ES_WEB=location.protocol==='https:'||location.hostname==='localhost';
